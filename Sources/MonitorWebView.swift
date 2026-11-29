@@ -1,0 +1,215 @@
+import UIKit
+import WebKit
+
+@MainActor
+final class MonitorWebView: UIView, WKNavigationDelegate {
+    static let monitorBackground = UIColor(red: 240.0 / 255, green: 244.0 / 255, blue: 242.0 / 255, alpha: 1)
+
+    private static let externalHosts: Set<String> = ["www.jma.go.jp", "www.naturalearthdata.com", "www.p2pquake.net"]
+
+    private let webView: WKWebView
+    private let onNotificationSettings: () -> Void
+    private var suspended = false
+    private var needsReload = false
+
+    init(feed: QuakeFeed, onNotificationSettings: @escaping () -> Void) {
+        self.onNotificationSettings = onNotificationSettings
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        configuration.setURLSchemeHandler(MonitorSchemeHandler(feed: feed), forURLScheme: MonitorSchemeHandler.scheme)
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init(frame: .zero)
+
+        backgroundColor = Self.monitorBackground
+        webView.underPageBackgroundColor = Self.monitorBackground
+        webView.scrollView.backgroundColor = Self.monitorBackground
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.navigationDelegate = self
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+        ])
+        loadMonitor()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    func resume() {
+        suspended = false
+        if needsReload {
+            loadMonitor()
+        } else if !webView.isLoading {
+            sendLifecycleEvent()
+        }
+    }
+
+    func suspend() {
+        suspended = true
+        if !webView.isLoading { sendLifecycleEvent() }
+    }
+
+    func isWarningOpen() async -> Bool {
+        guard !webView.isLoading, !needsReload else { return true }
+        let result = try? await webView.evaluateJavaScript("document.querySelector('#recent-earthquake[open]') !== null")
+        return result as? Bool ?? true
+    }
+
+    private func loadMonitor() {
+        needsReload = false
+        webView.load(URLRequest(url: MonitorSchemeHandler.home))
+    }
+
+    private func sendLifecycleEvent() {
+        let event = suspended ? "quake-monitor-suspend" : "quake-monitor-resume"
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('\(event)'));", completionHandler: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        sendLifecycleEvent()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        needsReload = true
+        if !suspended { loadMonitor() }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url, navigationAction.targetFrame?.isMainFrame == true else {
+            decisionHandler(.cancel)
+            return
+        }
+        if MonitorSchemeHandler.isAppURL(url), url.path == "/" {
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
+        guard navigationAction.navigationType == .linkActivated else { return }
+        if MonitorSchemeHandler.isAppURL(url), url.path == "/settings/notifications" {
+            onNotificationSettings()
+        } else if url.scheme == "https", let host = url.host, Self.externalHosts.contains(host),
+                  url.port == nil, url.user == nil, url.password == nil {
+            UIApplication.shared.open(url)
+        }
+    }
+}
+
+@MainActor
+private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
+    static let scheme = "earthquake-monitor"
+    static let home = URL(string: "earthquake-monitor://monitor/")!
+
+    private static let assets = [
+        "/": (file: "index", ext: "html", mime: "text/html"),
+        "/assets/monitor.css": (file: "monitor", ext: "css", mime: "text/css"),
+        "/assets/monitor.js": (file: "monitor", ext: "js", mime: "text/javascript"),
+        "/assets/realtime.js": (file: "realtime", ext: "js", mime: "text/javascript"),
+        "/assets/land.json": (file: "land", ext: "json", mime: "application/json"),
+    ]
+
+    private let feed: QuakeFeed
+    private var requests: [ObjectIdentifier: Task<Void, Never>] = [:]
+
+    init(feed: QuakeFeed) { self.feed = feed }
+
+    static func isAppURL(_ url: URL) -> Bool {
+        url.scheme == scheme && url.host == home.host && url.port == nil && url.user == nil && url.password == nil
+    }
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url, Self.isAppURL(url) else {
+            urlSchemeTask.didFailWithError(URLError(.badURL))
+            return
+        }
+        guard urlSchemeTask.request.httpMethod == "GET" else {
+            send(urlSchemeTask, status: 403)
+            return
+        }
+
+        if let asset = Self.assets[url.path] {
+            let subdirectory = url.path == "/" ? "Web" : "Web/assets"
+            guard let file = Bundle.main.url(forResource: asset.file, withExtension: asset.ext, subdirectory: subdirectory),
+                  let data = try? Data(contentsOf: file) else {
+                send(urlSchemeTask, status: 500)
+                return
+            }
+            send(urlSchemeTask, status: 200, data: data, mime: asset.mime)
+            return
+        }
+
+        let catalogPath = "/api/earthquakes"
+        switch url.path {
+        case catalogPath:
+            request(urlSchemeTask, failureStatus: 503) { [feed] in try await feed.catalog() }
+        case let path where path.hasPrefix(catalogPath + "/"):
+            let id = String(path.dropFirst(catalogPath.count + 1))
+            request(urlSchemeTask, failureStatus: 502) { [feed] in try await feed.detail(id) }
+        case "/api/p2p/history":
+            guard let query = url.query, query == "codes=556&limit=10" || query == "codes=551&limit=30" else {
+                send(urlSchemeTask, status: 400)
+                return
+            }
+            request(urlSchemeTask, failureStatus: 502) { try await Self.warningHistory(query: query) }
+        default:
+            send(urlSchemeTask, status: 404)
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
+        requests.removeValue(forKey: ObjectIdentifier(urlSchemeTask))?.cancel()
+    }
+
+    private func request(
+        _ schemeTask: WKURLSchemeTask,
+        failureStatus: Int,
+        operation: @escaping @MainActor () async throws -> Data?
+    ) {
+        let key = ObjectIdentifier(schemeTask)
+        requests[key] = Task { [weak self] in
+            let data: Data?
+            let status: Int
+            do {
+                data = try await operation()
+                status = data == nil ? 404 : 200
+            } catch {
+                data = nil
+                status = failureStatus
+            }
+            // WebKit invalidates a scheme task as soon as its stop callback runs.
+            guard let self, requests.removeValue(forKey: key) != nil else { return }
+            send(schemeTask, status: status, data: data)
+        }
+    }
+
+    private static func warningHistory(query: String) async throws -> Data {
+        let url = URL(string: "https://api.p2pquake.net/v2/history?\(query)")!
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+    private func send(_ task: WKURLSchemeTask, status: Int, data: Data? = nil, mime: String = "application/json") {
+        let body = data ?? Data("{}".utf8)
+        let headers = ["Content-Type": "\(mime); charset=utf-8", "Cache-Control": "no-store"]
+        guard let url = task.request.url,
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers) else {
+            task.didFailWithError(URLError(.badServerResponse))
+            return
+        }
+        task.didReceive(response)
+        task.didReceive(body)
+        task.didFinish()
+    }
+}

@@ -1,0 +1,8 @@
+MONITOR_PUSH_BASE_URL =
+MONITOR_APP_STORE_ID =
+MONITOR_APNS_ENTITLEMENTS =
+MONITOR_APS_ENVIRONMENT[config=Debug] = development
+MONITOR_APS_ENVIRONMENT[config=Release] = production
+MONITOR_SLASH = /
+
+#include? "Monitor.local.xcconfig"

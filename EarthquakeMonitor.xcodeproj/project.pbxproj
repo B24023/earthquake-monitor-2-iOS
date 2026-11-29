@@ -1,0 +1,268 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000000000000000000000101 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000201 /* AppDelegate.swift */; };
+		000000000000000000000102 /* MonitorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000202 /* MonitorViewController.swift */; };
+		000000000000000000000103 /* MonitorWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000203 /* MonitorWebView.swift */; };
+		000000000000000000000104 /* QuakeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000204 /* QuakeFeed.swift */; };
+		000000000000000000000105 /* MonitorNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000205 /* MonitorNotifications.swift */; };
+		000000000000000000000106 /* AppUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000206 /* AppUpdates.swift */; };
+		000000000000000000000107 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000207 /* Web */; };
+		000000000000000000000108 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000208 /* Assets.xcassets */; };
+		000000000000000000000109 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000209 /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000201 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		000000000000000000000202 /* MonitorViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorViewController.swift; sourceTree = "<group>"; };
+		000000000000000000000203 /* MonitorWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorWebView.swift; sourceTree = "<group>"; };
+		000000000000000000000204 /* QuakeFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuakeFeed.swift; sourceTree = "<group>"; };
+		000000000000000000000205 /* MonitorNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorNotifications.swift; sourceTree = "<group>"; };
+		000000000000000000000206 /* AppUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdates.swift; sourceTree = "<group>"; };
+		000000000000000000000207 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
+		000000000000000000000208 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000209 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		00000000000000000000020A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		00000000000000000000020B /* Monitor.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Monitor.xcconfig; sourceTree = "<group>"; };
+		00000000000000000000020C /* PushNotifications.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PushNotifications.entitlements; sourceTree = "<group>"; };
+		00000000000000000000020D /* EarthquakeMonitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EarthquakeMonitor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000402 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000301 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000302 /* Sources */,
+				000000000000000000000303 /* Resources */,
+				000000000000000000000304 /* Config */,
+				000000000000000000000305 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000302 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000201 /* AppDelegate.swift */,
+				000000000000000000000202 /* MonitorViewController.swift */,
+				000000000000000000000203 /* MonitorWebView.swift */,
+				000000000000000000000204 /* QuakeFeed.swift */,
+				000000000000000000000205 /* MonitorNotifications.swift */,
+				000000000000000000000206 /* AppUpdates.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000303 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000207 /* Web */,
+				000000000000000000000208 /* Assets.xcassets */,
+				000000000000000000000209 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000304 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				00000000000000000000020A /* Info.plist */,
+				00000000000000000000020B /* Monitor.xcconfig */,
+				00000000000000000000020C /* PushNotifications.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		000000000000000000000305 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				00000000000000000000020D /* EarthquakeMonitor.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000002 /* EarthquakeMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000502 /* Build configuration list for PBXNativeTarget "EarthquakeMonitor" */;
+			buildPhases = (
+				000000000000000000000401 /* Sources */,
+				000000000000000000000402 /* Frameworks */,
+				000000000000000000000403 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = EarthquakeMonitor;
+			productName = EarthquakeMonitor;
+			productReference = 00000000000000000000020D /* EarthquakeMonitor.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					000000000000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000000000501 /* Build configuration list for PBXProject "EarthquakeMonitor" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (ja, Base);
+			mainGroup = 000000000000000000000301;
+			productRefGroup = 000000000000000000000305 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000002 /* EarthquakeMonitor */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000403 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000107 /* Web in Resources */,
+				000000000000000000000108 /* Assets.xcassets in Resources */,
+				000000000000000000000109 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000000000401 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000101 /* AppDelegate.swift in Sources */,
+				000000000000000000000102 /* MonitorViewController.swift in Sources */,
+				000000000000000000000103 /* MonitorWebView.swift in Sources */,
+				000000000000000000000104 /* QuakeFeed.swift in Sources */,
+				000000000000000000000105 /* MonitorNotifications.swift in Sources */,
+				000000000000000000000106 /* AppUpdates.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000000000601 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		000000000000000000000602 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		000000000000000000000603 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 00000000000000000000020B /* Monitor.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(MONITOR_APNS_ENTITLEMENTS)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.earthquakemonitor.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000604 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 00000000000000000000020B /* Monitor.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(MONITOR_APNS_ENTITLEMENTS)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.earthquakemonitor.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000501 /* Build configuration list for PBXProject "EarthquakeMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000601 /* Debug */,
+				000000000000000000000602 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000502 /* Build configuration list for PBXNativeTarget "EarthquakeMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000603 /* Debug */,
+				000000000000000000000604 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}
