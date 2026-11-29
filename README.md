@@ -6,6 +6,14 @@
 - P2P地震情報の緊急地震速報（警報）と震度3以上の直近の観測結果をポップアップで表示します。警報の更新・取消に対応し、気象庁の一覧への掲載時か発生から10分で閉じます。
 - 初回起動時に通知許可を選べます。画面下部の「通知設定」から、バックグラウンド受信と更新通知の設定、デモ通知を開けます。
 
+## スクリーンショット
+
+iOSシミュレータで撮影したiPhone・iPadの画面です。地震情報は撮影時点のものを表示しています。
+
+| iPhone | iPad |
+| --- | --- |
+| <img src="screenshot-iphone.png" alt="iPhoneの地震情報と震度地図" width="260"> | <img src="screenshot-ipad.png" alt="iPadの地震情報・地図・最近の地震一覧" width="500"> |
+
 ## AltStore Classic からインストール
 
 AltStore Classic 2.0以降の「Sources（ソース）」→「＋」で、次のURLを追加してください。
@@ -20,7 +28,7 @@ https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/source.js
 
 [IPAを直接ダウンロード](https://github.com/B24023/earthquake-monitor-2-iOS/releases/download/v1.0.0/EarthquakeMonitor-1.0.0-unsigned.ipa)して、AltStore Classicの「My Apps」→「＋」から読み込む方法も利用できます。
 
-対応環境はiOS / iPadOS 16以降です。端末へのインストール・動作確認は未実施です。バックグラウンド通知と更新案内の利用には、下記の追加設定が必要です。
+対応環境はiOS / iPadOS 16以降です。iOSシミュレータでの起動と地震情報・地図の表示を確認しました。実機でのインストール・動作確認は未実施です。バックグラウンド通知と更新案内の利用には、下記の追加設定が必要です。
 
 配布情報は [`source.json`](source.json) で管理しています。次回の公開時には、新しいIPAに合わせてバージョン・ビルド番号・ダウンロードURL・容量・SHA-256・権限情報を更新します。[AltStoreの公式仕様](https://faq.altstore.io/developers/make-a-source)
 

@@ -31,6 +31,22 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
+      },
+      "screenshots": {
+        "iphone": [
+          {
+            "imageURL": "https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/screenshot-iphone.png",
+            "width": 1206,
+            "height": 2622
+          }
+        ],
+        "ipad": [
+          {
+            "imageURL": "https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/screenshot-ipad.png",
+            "width": 1640,
+            "height": 2360
+          }
+        ]
       }
     }
   ],
