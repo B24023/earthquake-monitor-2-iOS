@@ -6,6 +6,24 @@
 - P2P地震情報の緊急地震速報（警報）と震度3以上の直近の観測結果をポップアップで表示します。警報の更新・取消に対応し、気象庁の一覧への掲載時か発生から10分で閉じます。
 - 初回起動時に通知許可を選べます。画面下部の「通知設定」から、バックグラウンド受信と更新通知の設定、デモ通知を開けます。
 
+## AltStore Classic からインストール
+
+AltStore Classic 2.0以降の「Sources（ソース）」→「＋」で、次のURLを追加してください。
+
+```text
+https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/source.json
+```
+
+[ソースJSONを開く](https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/source.json)
+
+ソースに表示される「地震観測モニタ」を選び、「FREE」またはインストールボタンを押します。署名はAltStore Classicが行います。インストール時は、AltStore Classicで利用しているAltServerに接続できる状態にしてください。
+
+[IPAを直接ダウンロード](https://github.com/B24023/earthquake-monitor-2-iOS/releases/download/v1.0.0/EarthquakeMonitor-1.0.0-unsigned.ipa)して、AltStore Classicの「My Apps」→「＋」から読み込む方法も利用できます。
+
+対応環境はiOS / iPadOS 16以降です。端末へのインストール・動作確認は未実施です。バックグラウンド通知と更新案内の利用には、下記の追加設定が必要です。
+
+配布情報は [`source.json`](source.json) で管理しています。次回の公開時には、新しいIPAに合わせてバージョン・ビルド番号・ダウンロードURL・容量・SHA-256・権限情報を更新します。[AltStoreの公式仕様](https://faq.altstore.io/developers/make-a-source)
+
 ## ビルドと起動
 
 1. Mac の Xcode で `EarthquakeMonitor.xcodeproj` を開きます。

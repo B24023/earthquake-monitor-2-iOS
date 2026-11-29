@@ -1,0 +1,38 @@
+{
+  "name": "地震観測モニタ",
+  "subtitle": "AltStore Classic用の配布ソース",
+  "description": "地震観測モニタのiPhone・iPad版をAltStore Classicからインストールできます。",
+  "iconURL": "https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/B24023/earthquake-monitor-2-iOS",
+  "featuredApps": [
+    "jp.earthquakemonitor.app"
+  ],
+  "apps": [
+    {
+      "name": "地震観測モニタ",
+      "bundleIdentifier": "jp.earthquakemonitor.app",
+      "developerName": "B24023",
+      "subtitle": "気象庁の地震情報と観測震度を地図で確認",
+      "localizedDescription": "気象庁の地震一覧、震央と観測震度の地図、最近の地震、地点名検索を利用できます。アプリ表示中はP2P地震情報の速報も確認できます。\n\niOS / iPadOS 16以降に対応します。この配布ビルドではプッシュ通知サーバーとApp Store IDが未設定のため、バックグラウンド通知と更新案内は利用できません。",
+      "iconURL": "https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-11-30T01:55:09+09:00",
+          "localizedDescription": "初回公開。地震一覧・地図・表示中の速報を利用できます。バックグラウンド通知と更新案内は未設定です。",
+          "downloadURL": "https://github.com/B24023/earthquake-monitor-2-iOS/releases/download/v1.0.0/EarthquakeMonitor-1.0.0-unsigned.ipa",
+          "size": 210927,
+          "sha256": "641142fc50e39f8516f4a5357a3eef31f6f407c2ed935a923eb99b1ce3995d67",
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
