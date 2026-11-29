@@ -185,7 +185,7 @@ final class MonitorViewController: UIViewController {
         if let url = AppUpdates.storeURL {
             // Record the offer immediately because opening the Store backgrounds the app.
             AppUpdates.remember(version)
-            UIApplication.shared.open(url)
+            _ = await UIApplication.shared.open(url)
         }
         return 3_600
     }
