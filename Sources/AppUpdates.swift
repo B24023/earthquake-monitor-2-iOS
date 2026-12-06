@@ -11,9 +11,14 @@ struct AppUpdates {
         return String(number)
     }
 
-    static var storeURL: URL? {
+    private static var storeURL: URL? {
         guard let storeID else { return nil }
         return URL(string: "https://apps.apple.com/jp/app/id\(storeID)")
+    }
+
+    static func releaseURL(for version: String) -> URL? {
+        guard versionParts(version) != nil else { return nil }
+        return storeURL ?? URL(string: "https://github.com/B24023/earthquake-monitor-2-iOS/releases/tag/v\(version)")
     }
 
     private struct LookupResult: Decodable {
@@ -26,7 +31,26 @@ struct AppUpdates {
         let results: [App]
     }
 
+    private struct Release: Decodable {
+        struct Asset: Decodable { let name: String }
+        let tag_name: String
+        let draft: Bool
+        let prerelease: Bool
+        let assets: [Asset]
+    }
+
     func latestVersion() async -> String? {
+        if Self.storeID == nil {
+            let url = URL(string: "https://api.github.com/repos/B24023/earthquake-monitor-2-iOS/releases/latest")!
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let release = try? JSONDecoder().decode(Release.self, from: data),
+                  !release.draft, !release.prerelease, release.tag_name.hasPrefix("v") else { return nil }
+            let version = String(release.tag_name.dropFirst())
+            return release.assets.contains { $0.name == "EarthquakeMonitor-\(version)-unsigned.ipa" } && Self.versionParts(version) != nil
+                ? version : nil
+        }
         guard let id = Self.storeID, let numericID = UInt64(id), let bundleID = Bundle.main.bundleIdentifier,
               let url = URL(string: "https://itunes.apple.com/lookup?id=\(id)&country=jp") else { return nil }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)

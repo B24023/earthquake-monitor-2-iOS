@@ -1,12 +1,16 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export const deviceTokenPattern = /^(?:[a-f0-9]{2}){1,256}$/i;
 const versionPattern = /^\d{1,9}(?:\.\d{1,9}){0,2}$/;
+const regionCodes = new Set(JSON.parse(readFileSync(new URL("../Resources/Web/assets/tsunami-regions.json", import.meta.url), "utf8"))
+    .map(region => region.code));
 
 export function validPreferences(value) {
     return value && typeof value.warnings === "boolean" && typeof value.updates === "boolean"
-        && (value.appVersion === undefined || validVersion(value.appVersion));
+        && (value.appVersion === undefined || validVersion(value.appVersion))
+        && (value.tsunamiRegion === undefined || (value.warnings && regionCodes.has(value.tsunamiRegion)));
 }
 
 export function validVersion(value) {
@@ -60,16 +64,18 @@ export class DeviceStore {
 
     values() { return this.#rows.values(); }
 
-    setPreferences(token, { warnings, updates, appVersion }) {
+    setPreferences(token, { warnings, updates, appVersion, tsunamiRegion }) {
         return this.#change(rows => {
             if (!warnings && !updates) return rows.delete(token);
             const previous = rows.get(token);
             if (!previous && rows.size >= this.#maxDevices) throw new StoreFullError();
             // Refresh the registration time periodically so a delayed APNs response cannot remove a new registration.
             if (previous && previous.warnings === warnings && previous.updates === updates
-                    && previous.appVersion === appVersion && Date.now() - previous.registeredAt < 60_000) return false;
-            rows.set(token, { token, warnings, updates, appVersion, registeredAt: Date.now(),
-                offeredVersion: previous?.offeredVersion });
+                    && previous.appVersion === appVersion && previous.tsunamiRegion === tsunamiRegion
+                    && Date.now() - previous.registeredAt < 60_000) return false;
+            rows.set(token, { token, warnings, updates, appVersion, tsunamiRegion, registeredAt: Date.now(),
+                offeredVersion: previous?.offeredVersion,
+                tsunamiKey: previous?.tsunamiRegion === tsunamiRegion ? previous?.tsunamiKey : undefined });
             return true;
         });
     }
@@ -78,7 +84,7 @@ export class DeviceStore {
         if (!receipts.length) return Promise.resolve();
         return this.#change(rows => {
             let changed = false;
-            for (const { device, expiredAt, offeredVersion } of receipts) {
+            for (const { device, expiredAt, offeredVersion, tsunamiKey } of receipts) {
                 const current = rows.get(device.token);
                 if (!current) continue;
                 if (expiredAt !== undefined && current.registeredAt <= expiredAt) {
@@ -86,6 +92,10 @@ export class DeviceStore {
                     changed = true;
                 } else if (offeredVersion && current.updates && newerVersion(offeredVersion, current.offeredVersion)) {
                     rows.set(current.token, { ...current, offeredVersion });
+                    changed = true;
+                } else if (tsunamiKey !== undefined && current.warnings && current.tsunamiRegion === device.tsunamiRegion
+                        && current.tsunamiKey === device.tsunamiKey && current.tsunamiKey !== tsunamiKey) {
+                    rows.set(current.token, { ...current, tsunamiKey: tsunamiKey ?? undefined });
                     changed = true;
                 }
             }

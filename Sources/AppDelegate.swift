@@ -68,9 +68,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
                let delegate = UIApplication.shared.delegate as? AppDelegate {
                 delegate.notifications.setWarnings(false)
             } else if action == UNNotificationDefaultActionIdentifier, kind == "update",
-                      let version, let url = AppUpdates.storeURL {
+                      let version, let url = AppUpdates.releaseURL(for: version) {
                 AppUpdates.remember(version)
                 UIApplication.shared.open(url)
+            } else if action == UNNotificationDefaultActionIdentifier, kind == "tsunami" {
+                UIApplication.shared.connectedScenes.compactMap { $0.delegate as? SceneDelegate }.first?.showTsunami()
             }
         }
     }
@@ -90,7 +92,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.controller = controller
         self.window = window
+        if options.notificationResponse?.notification.request.content.userInfo["kind"] as? String == "tsunami" {
+            showTsunami()
+        }
     }
+
+    func showTsunami() { controller?.showTsunami() }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         controller?.becameActive()

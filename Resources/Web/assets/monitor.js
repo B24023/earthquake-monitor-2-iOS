@@ -151,12 +151,14 @@ function updateAdvisories({ advisories = [], stale, checkedAt }) {
     });
 }
 
-function json(url) {
+const json = url => requestResource(url, "json");
+
+function requestResource(url, responseType) {
     return new Promise((resolve, reject) => {
         // WKWebView supports same-origin XMLHttpRequest for our custom scheme.
         const request = new XMLHttpRequest();
         request.open("GET", url);
-        request.responseType = "json";
+        request.responseType = responseType;
         request.timeout = 12_000;
         request.onload = () => {
             if (request.status < 200 || request.status >= 300 || request.response === null) {

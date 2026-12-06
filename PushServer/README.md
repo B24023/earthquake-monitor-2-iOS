@@ -13,7 +13,7 @@ Node.js 22 以降を用意します。`PushServer` ディレクトリで `.env.e
 | `APNS_KEY_ID` | APNs の認証キー ID |
 | `APNS_KEY_PATH` | サーバー上の APNs 認証キー（`.p8`）へのパス |
 | `APNS_TOPIC` | 署名済み iOS アプリの Bundle Identifier |
-| `APP_STORE_ID` | 日本の App Store に掲載されるアプリの数値 ID。空欄でアップデート通知を停止 |
+| `APP_STORE_ID` | 日本の App Store に掲載されるアプリの数値 ID。空欄の場合は GitHub Releases で更新を確認 |
 | `HOST` / `PORT` | 待受アドレスとポート。初期値は `127.0.0.1` と `8787` |
 | `DEVICE_STORE_PATH` | 購読情報の保存先。初期値は `./data/devices.json` |
 | `MAX_DEVICES` | 購読端末の上限。初期値は `10000` |
@@ -32,6 +32,8 @@ node --env-file=.env server.mjs
 
 `PUT /v1/devices/<APNsトークン>` は `Content-Type: application/json` で `{"warnings":true,"updates":false,"appVersion":"1.0.0"}` を受け付け、設定を保存すると `204` を返します。`warnings` と `updates` が両方 `false` の場合、サーバーから購読情報を削除します。`appVersion` は任意で、アップデート通知の判定に使います。サーバーは購読トークン、各通知の選択、アプリのバージョン、登録時刻、通知済みの更新バージョンを保存します。
 
-`APP_STORE_ID` の設定時は起動時と1時間ごとに日本の App Store を参照します。公開版がインストール済みの版より新しい場合に更新通知を配信します。[App Store の Lookup API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/LookupExamples.html)
+`warnings` が有効な端末から `tsunamiRegion` を受け取った場合は、気象庁の津波報を25秒ごとに確認し、登録先の新しい警報・注意報を配信します。サーバーを起動するときは `PushServer` と同じ階層にリポジトリの `Resources` を配置してください。
+
+更新は起動時と1時間ごとに確認し、公開版がインストール済みの版より新しい場合に更新通知を配信します。[App Store の Lookup API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/LookupExamples.html)
 
 署名済みのアプリを実機にインストールし、iOS の通知を許可して「バックグラウンド受信を開始」を選びます。「デモ通知を表示」で iOS の通知表示を確認できます。APNs 経路の確認には、[Apple の Push Notifications Console](https://developer.apple.com/notifications/push-notifications-console/) で開発環境の端末トークンにテスト通知を送信できます。

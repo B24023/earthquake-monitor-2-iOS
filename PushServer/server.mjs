@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { APNs } from "./apns.mjs";
 import { DeviceStore, StoreFullError, deviceTokenPattern, validPreferences } from "./devices.mjs";
-import { startUpdateChecks, startWarningStream, warningDelivery } from "./delivery.mjs";
+import { startTsunamiChecks, startUpdateChecks, startWarningStream, warningDelivery } from "./delivery.mjs";
 
 const bodyLimit = 1_024;
 const devicePath = "/v1/devices/";
@@ -106,6 +106,7 @@ async function main() {
     const store = await DeviceStore.open(config.database, config.maxDevices);
     const stream = startWarningStream(warningDelivery(apns, store));
     const stopUpdates = startUpdateChecks(config, apns, store);
+    const stopTsunami = startTsunamiChecks(apns, store);
     const server = createAPI(store, stream);
     let stopping = false;
 
@@ -114,6 +115,7 @@ async function main() {
         stopping = true;
         stream.close();
         stopUpdates?.();
+        stopTsunami();
         server.close();
         apns.close();
     }

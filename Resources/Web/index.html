@@ -7,19 +7,23 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src earthquake-monitor:; style-src earthquake-monitor: 'unsafe-inline'; connect-src earthquake-monitor: wss://api.p2pquake.net; img-src data:; base-uri 'none'">
     <title>地震観測モニタ</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="/assets/monitor.css?v=0.4.0">
-    <script src="/assets/monitor.js?v=0.4.0" defer></script>
-    <script src="/assets/realtime.js?v=0.4.0" defer></script>
-    <script src="/assets/tsunami.js" defer></script>
+    <link rel="stylesheet" href="/assets/monitor.css?v=0.6.0">
+    <script src="/assets/monitor.js?v=0.5.0" defer></script>
+    <script src="/assets/realtime.js?v=0.6.0" defer></script>
+    <script src="/assets/tsunami-bulletins.js" defer></script>
+    <script src="/assets/tsunami.js?v=0.6.0" defer></script>
+    <script src="/assets/earthquake-news.js?v=0.6.0" defer></script>
 </head>
 <body>
     <main>
+        <button type="button" id="tsunami-banner" hidden></button>
         <section id="earthquake-advisories" aria-label="気象庁の地震防災情報" hidden>
             <p id="advisory-feed-status" role="status" hidden></p>
             <ul id="advisory-list" aria-live="polite"></ul>
         </section>
         <nav class="monitor-nav" aria-label="地震・津波">
             <a id="earthquake-nav" href="#earthquake" aria-current="page">地震観測</a>
+            <a id="earthquake-news-nav" href="#earthquake-news">地震ニュース</a>
             <a id="tsunami-nav" href="#tsunami">津波警報</a>
         </nav>
         <div id="earthquake-page">
@@ -100,9 +104,35 @@
                 <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map">気象庁「地震情報」</a>をもとに地図・一覧を作成
                     <span class="divider" aria-hidden="true">·</span>
                     背景地図 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a></p>
-                <p style="font-size: .7rem">v1.0.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a></p>
+                <p style="font-size: .7rem">v1.1.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
             </footer>
         </div>
+
+        <section id="earthquake-news-page" aria-labelledby="earthquake-news-title" hidden>
+            <header class="masthead news-header">
+                <h1 id="earthquake-news-title" tabindex="-1">地震ニュース</h1>
+                <button type="button" id="news-refresh" class="tsunami-refresh">更新</button>
+            </header>
+            <div class="news-toolbar">
+                <label for="news-filter">発表の種類</label>
+                <select id="news-filter">
+                    <option value="all">すべて</option>
+                    <option value="eew">緊急地震速報</option>
+                    <option value="observation">震度速報・震源情報</option>
+                    <option value="revision">震源要素の更新</option>
+                    <option value="long-period">長周期地震動</option>
+                    <option value="nankai">南海トラフ</option>
+                </select>
+            </div>
+            <p id="news-status" class="news-status" role="status" hidden></p>
+            <p id="news-empty" class="news-status" hidden></p>
+            <div id="news-list" class="news-list"></div>
+            <button type="button" id="news-more" class="tsunami-refresh news-more" hidden>さらに読む</button>
+            <footer>
+                <p>情報提供 <a href="https://xml.kishou.go.jp/xmlpull.html">気象庁の公開電文</a> · <a href="https://www.p2pquake.net/develop/">P2P地震情報</a></p>
+                <p><a href="https://www.data.jma.go.jp/eew/data/nc/fc_hist/index.html">緊急地震速報（予報）の公開履歴</a>は発表から掲載まで10〜30分程度かかります。</p>
+            </footer>
+        </section>
 
         <section id="tsunami-page" aria-labelledby="tsunami-title" hidden>
             <header class="masthead tsunami-header">
@@ -118,10 +148,45 @@
             <div id="tsunami-regions"></div>
             <footer>
                 <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=tsunami">気象庁の津波情報・地図</a> · 時刻は日本時間です。</p>
+                <p style="font-size: .7rem">v1.1.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
             </footer>
         </section>
         <noscript>地震情報の表示には JavaScript が必要です。</noscript>
     </main>
+
+    <dialog id="tsunami-region-dialog" aria-labelledby="tsunami-region-title">
+        <h2 id="tsunami-region-title">地域登録</h2>
+        <p id="tsunami-region-current"></p>
+        <label>市町村・沿岸名を検索 <input type="search" id="tsunami-region-search" autocomplete="off"></label>
+        <label>津波予報区 <select id="tsunami-region-choice" size="5"></select></label>
+        <p><a href="https://www.jma.go.jp/jma/kishou/know/jishin/joho/tsunami-yohoku.html">気象庁の市町村・津波予報区対応表</a></p>
+        <div class="region-actions">
+            <button type="button" id="tsunami-region-save">登録</button>
+            <button type="button" id="tsunami-region-remove">登録解除</button>
+            <form method="dialog"><button type="submit">閉じる</button></form>
+        </div>
+        <div class="region-actions">
+            <label>表示テスト <select id="tsunami-demo-level">
+                <option value="major">大津波警報</option>
+                <option value="warning">津波警報</option>
+                <option value="advisory">津波注意報</option>
+            </select></label>
+            <button type="button" id="tsunami-demo">表示</button>
+        </div>
+    </dialog>
+    <dialog id="tsunami-alert" aria-labelledby="tsunami-alert-heading">
+        <div class="tsunami-alert-content">
+            <p id="tsunami-alert-level"></p>
+            <h2 id="tsunami-alert-heading"></h2>
+            <p id="tsunami-alert-region"></p>
+            <p id="tsunami-alert-action"></p>
+            <p id="tsunami-alert-details"></p>
+            <div class="region-actions">
+                <a id="tsunami-alert-link" href="#tsunami">津波警報ページを開く</a>
+                <form method="dialog"><button type="submit">閉じる</button></form>
+            </div>
+        </div>
+    </dialog>
     <dialog id="recent-earthquake" aria-labelledby="recent-earthquake-title">
         <h2 id="recent-earthquake-title">直近の地震</h2>
         <p class="recent-earthquake-source"><span id="recent-earthquake-status"></span> · <a href="https://www.p2pquake.net/develop/">P2P地震情報</a></p>

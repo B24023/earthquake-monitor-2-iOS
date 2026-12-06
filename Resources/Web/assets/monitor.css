@@ -23,7 +23,7 @@ a { color: #105f54; text-underline-offset: .2em; }
     padding: .4rem .8rem; border-radius: .5rem; font-size: .87rem; font-weight: 750; text-decoration: none;
 }
 .monitor-nav a[aria-current="page"] { color: white; background: #116457; }
-main[data-view="tsunami"] #earthquake-advisories { display: none; }
+main:not([data-view="earthquake"]) #earthquake-advisories { display: none; }
 #earthquake-advisories { margin-bottom: 1.1rem; }
 #advisory-feed-status { color: #49636b; font-size: .82rem; margin-bottom: .45rem; }
 #advisory-list { display: grid; gap: .55rem; padding: 0; margin: 0; list-style: none; }
@@ -194,3 +194,40 @@ footer { margin-top: 1rem; font-size: .78rem; line-height: 1.6; }
     .event-header { gap: .75rem; padding: .8rem; }
     canvas { height: clamp(360px, 110vw, 480px); }
 }
+
+#earthquake-news-page { max-width: 790px; }
+.news-header { align-items: center; margin-bottom: .95rem; }
+.news-toolbar { display: flex; align-items: center; gap: .55rem .8rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.news-toolbar label { color: #49636b; font-size: .85rem; }
+.news-toolbar select { min-height: 2.5rem; font: inherit; padding: .32rem .55rem; border: 1px solid #b8cbc5; border-radius: .45rem; color: #182f37; background: #fff; }
+.news-toolbar select:focus-visible { outline: 3px solid #13816e; outline-offset: 3px; }
+.news-list { border-top: 2px solid #116457; }
+.news-article { padding: 1.05rem .12rem 1.15rem; border-bottom: 1px solid #ccdcd6; overflow-wrap: anywhere; }
+.news-article h2 { margin: .4rem 0 .35rem; font-size: clamp(1.05rem, 4.3vw, 1.42rem); line-height: 1.42; }
+.news-meta { display: flex; gap: .3rem .7rem; align-items: baseline; flex-wrap: wrap; color: #49636b; font-size: .77rem; }
+.news-category { padding: .14rem .44rem; color: #125d51; background: #dcebe5; font-weight: 750; border-radius: .25rem; }
+.news-category[data-kind="eew"] { color: #7c2a22; background: #f4ddd8; }
+.news-category[data-kind="nankai"] { color: #674d12; background: #eee6cb; }
+.news-lead { color: #2d4850; font-size: .95rem; line-height: 1.6; }
+.news-details, .news-source { margin-top: .55rem; font-size: .84rem; }
+.news-details summary { cursor: pointer; color: #105f54; font-weight: 700; width: fit-content; padding: .24rem 0; }
+.news-details > div { margin-bottom: .45rem; }
+.news-details[open] { border-left: 2px solid #b6d2c9; padding-left: .65rem; }
+.news-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: .4rem 1rem; padding: .6rem 0; }
+.news-facts dt, .news-source { color: #49636b; }
+.news-facts dd { font-weight: 700; }
+.news-body-text { white-space: pre-line; line-height: 1.7; padding: .2rem 0; }
+.news-status { color: #49636b; font-size: .84rem; padding: .4rem 0 .75rem; }
+.news-more { margin-top: .9rem; }
+.region-link { border: 0; padding: 0; background: none; color: #105f54; text-decoration: underline; }
+#tsunami-banner { width: 100%; margin-bottom: .75rem; padding: .85rem; border: 0; border-radius: .7rem; background: var(--tsunami-color); color: #fff; font-weight: 750; }
+#tsunami-region-dialog, #tsunami-alert { border: 0; border-radius: .9rem; color: #182f37; max-width: min(95vw, 34rem); padding: 1rem; }
+#tsunami-region-dialog::backdrop, #tsunami-alert::backdrop { background: #102b38b3; }
+#tsunami-region-dialog p, #tsunami-region-dialog label { display: block; margin-top: .6rem; }
+#tsunami-region-search, #tsunami-region-choice { display: block; width: 100%; margin-top: .25rem; font: inherit; }
+.region-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin-top: .85rem; }
+.region-actions button, .region-actions a { padding: .5rem .7rem; border: 1px solid currentColor; border-radius: .45rem; background: #fff; color: #105f54; }
+#tsunami-alert { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; background: var(--tsunami-color); color: #fff; }
+.tsunami-alert-content { max-width: 35rem; margin: 8vh auto 1rem; }
+.tsunami-alert-content h2 { margin: .35rem 0 1rem; font-size: clamp(2.5rem, 12vw, 4rem); }
+.tsunami-alert-content p { margin-bottom: .65rem; font-size: 1.1rem; line-height: 1.65; }

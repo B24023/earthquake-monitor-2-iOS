@@ -185,8 +185,12 @@
             } catch {
                 return;
             }
-            if (message?.code === 556) acceptWarning(message);
-            else acceptObservation(observationFrom(message));
+            if (message?.code === 556) {
+                acceptWarning(message);
+                window.dispatchEvent(new CustomEvent("quake-monitor-news-warning", { detail: message }));
+            } else {
+                acceptObservation(observationFrom(message));
+            }
         });
         socket.addEventListener("close", () => {
             if (connection !== socket) return;

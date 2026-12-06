@@ -12,6 +12,7 @@ final class MonitorNotifications {
         let warnings: Bool
         let updates: Bool
         let appVersion: String?
+        let tsunamiRegion: String?
     }
 
     private let defaults = UserDefaults.standard
@@ -38,9 +39,10 @@ final class MonitorNotifications {
     }
 
     var isConfigured: Bool { baseURL != nil }
-    var canSendUpdateNotices: Bool { isConfigured && AppUpdates.storeURL != nil }
+    var canSendUpdateNotices: Bool { isConfigured }
     var warningsEnabled: Bool { defaults.bool(forKey: "background_warning_notices") }
     var updatesEnabled: Bool { defaults.bool(forKey: "background_update_notices") }
+    var tsunamiRegion: String? { defaults.string(forKey: "tsunami_forecast_area") }
 
     var warningStatus: String {
         guard isConfigured else { return "プッシュ通知サーバーが設定されていません。" }
@@ -89,6 +91,18 @@ final class MonitorNotifications {
         defaults.set(enabled, forKey: "background_warning_notices")
         resetRetry()
         synchronize()
+    }
+
+    func setTsunamiRegion(_ code: String) {
+        guard code.isEmpty || (code.utf8.count == 3 && code.utf8.allSatisfy { (48...57).contains($0) }) else { return }
+        let region: String? = code.isEmpty ? nil : code
+        guard tsunamiRegion != region else { return }
+        defaults.set(region, forKey: "tsunami_forecast_area")
+        if warningsEnabled {
+            needsSync = true
+            resetRetry()
+            synchronize()
+        }
     }
 
     func setUpdates(_ enabled: Bool) {
@@ -177,7 +191,8 @@ final class MonitorNotifications {
         return Subscription(
             warnings: permitted && warningsEnabled,
             updates: permitted && updatesEnabled && canSendUpdateNotices,
-            appVersion: appVersion
+            appVersion: appVersion,
+            tsunamiRegion: permitted && warningsEnabled ? tsunamiRegion : nil
         )
     }
 

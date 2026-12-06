@@ -5,18 +5,23 @@ import WebKit
 final class MonitorWebView: UIView, WKNavigationDelegate {
     static let monitorBackground = UIColor(red: 240.0 / 255, green: 244.0 / 255, blue: 242.0 / 255, alpha: 1)
 
-    private static let externalHosts: Set<String> = ["www.jma.go.jp", "www.naturalearthdata.com", "www.p2pquake.net"]
+    private static let externalHosts: Set<String> = [
+        "www.jma.go.jp", "www.data.jma.go.jp", "xml.kishou.go.jp", "www.naturalearthdata.com", "www.p2pquake.net"
+    ]
 
     private let webView: WKWebView
     private let onNotificationSettings: () -> Void
     private var suspended = false
     private var needsReload = false
+    private var openTsunamiOnLoad = false
 
-    init(feed: QuakeFeed, onNotificationSettings: @escaping () -> Void) {
+    init(feed: QuakeFeed, notifications: MonitorNotifications, onNotificationSettings: @escaping () -> Void) {
         self.onNotificationSettings = onNotificationSettings
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
-        configuration.setURLSchemeHandler(MonitorSchemeHandler(feed: feed), forURLScheme: MonitorSchemeHandler.scheme)
+        let handler = MonitorSchemeHandler(feed: feed, notifications: notifications)
+        configuration.setURLSchemeHandler(handler, forURLScheme: MonitorSchemeHandler.scheme)
+        configuration.userContentController.add(handler, name: "tsunamiRegion")
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init(frame: .zero)
 
@@ -56,7 +61,7 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
     func isWarningOpen() async -> Bool {
         guard !webView.isLoading, !needsReload else { return true }
         let result = try? await webView.evaluateJavaScript(
-            "document.querySelector('#recent-earthquake[open], #tsunami-page:not([hidden])[data-alert]') !== null"
+            "document.querySelector('#recent-earthquake[open], #tsunami-alert[open], #tsunami-banner:not([hidden]), #tsunami-page:not([hidden])[data-alert]') !== null"
         )
         return result as? Bool ?? true
     }
@@ -71,8 +76,18 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
         webView.evaluateJavaScript("window.dispatchEvent(new Event('\(event)'));", completionHandler: nil)
     }
 
+    func showTsunami() {
+        guard webView.url != nil, !webView.isLoading, !needsReload else {
+            openTsunamiOnLoad = true
+            return
+        }
+        openTsunamiOnLoad = false
+        webView.evaluateJavaScript("window.location.hash = '#tsunami';", completionHandler: nil)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         sendLifecycleEvent()
+        if openTsunamiOnLoad { showTsunami() }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -105,7 +120,7 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
 }
 
 @MainActor
-private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
+private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
     static let scheme = "earthquake-monitor"
     static let home = URL(string: "earthquake-monitor://monitor/")!
 
@@ -114,20 +129,34 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
         "/assets/monitor.css": (file: "monitor", ext: "css", mime: "text/css"),
         "/assets/monitor.js": (file: "monitor", ext: "js", mime: "text/javascript"),
         "/assets/realtime.js": (file: "realtime", ext: "js", mime: "text/javascript"),
+        "/assets/earthquake-news.js": (file: "earthquake-news", ext: "js", mime: "text/javascript"),
+        "/assets/tsunami-bulletins.js": (file: "tsunami-bulletins", ext: "js", mime: "text/javascript"),
         "/assets/tsunami.js": (file: "tsunami", ext: "js", mime: "text/javascript"),
+        "/assets/tsunami-regions.json": (file: "tsunami-regions", ext: "json", mime: "application/json"),
         "/assets/land.json": (file: "land", ext: "json", mime: "application/json"),
     ]
 
     private let feed: QuakeFeed
+    private let notifications: MonitorNotifications
     private var requests: [ObjectIdentifier: Task<Void, Never>] = [:]
-    private static let tsunamiSession: URLSession = {
+    private static let publicFeedSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 6
         configuration.timeoutIntervalForResource = 10
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
-    init(feed: QuakeFeed) { self.feed = feed }
+    init(feed: QuakeFeed, notifications: MonitorNotifications) {
+        self.feed = feed
+        self.notifications = notifications
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "tsunamiRegion", message.frameInfo.isMainFrame,
+              let url = message.frameInfo.request.url, Self.isAppURL(url), url.path == "/",
+              let code = message.body as? String else { return }
+        notifications.setTsunamiRegion(code)
+    }
 
     static func isAppURL(_ url: URL) -> Bool {
         url.scheme == scheme && url.host == home.host && url.port == nil && url.user == nil && url.password == nil
@@ -164,15 +193,26 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
         case let path where path.hasPrefix("/api/advisory-followup/"):
             let revision = String(path.dropFirst("/api/advisory-followup/".count))
             request(urlSchemeTask, failureStatus: 502) { [feed] in try await feed.advisoryFollowup(revision) }
+        case "/api/tsunami-region":
+            let data = try? JSONEncoder().encode(notifications.tsunamiRegion ?? "")
+            send(urlSchemeTask, status: data == nil ? 500 : 200, data: data)
+        case let path where path.hasPrefix("/api/earthquake-news/"):
+            let file = String(path.dropFirst("/api/earthquake-news/".count))
+            guard url.query == nil, let endpoint = Self.newsURL(file) else {
+                send(urlSchemeTask, status: 400)
+                return
+            }
+            request(urlSchemeTask, failureStatus: 502, mime: "text/plain") { try await Self.readPublicFile(endpoint) }
         case let path where path.hasPrefix("/api/tsunami/"):
             let file = String(path.dropFirst("/api/tsunami/".count))
             guard url.query == nil, Self.isTsunamiFile(file) else {
                 send(urlSchemeTask, status: 400)
                 return
             }
-            request(urlSchemeTask, failureStatus: 502) { try await Self.readTsunamiFile(file) }
+            let base = URL(string: "https://www.jma.go.jp/bosai/tsunami/data/")!
+            request(urlSchemeTask, failureStatus: 502) { try await Self.readPublicFile(base.appendingPathComponent(file)) }
         case "/api/p2p/history":
-            guard let query = url.query, query == "codes=556&limit=10" || query == "codes=551&limit=30" else {
+            guard let query = url.query, ["codes=556&limit=10", "codes=556&limit=30", "codes=551&limit=30"].contains(query) else {
                 send(urlSchemeTask, status: 400)
                 return
             }
@@ -189,6 +229,7 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
     private func request(
         _ schemeTask: WKURLSchemeTask,
         failureStatus: Int,
+        mime: String = "application/json",
         operation: @escaping @MainActor () async throws -> Data?
     ) {
         let key = ObjectIdentifier(schemeTask)
@@ -204,7 +245,7 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
             }
             // WebKit invalidates a scheme task as soon as its stop callback runs.
             guard let self, requests.removeValue(forKey: key) != nil else { return }
-            send(schemeTask, status: status, data: data)
+            send(schemeTask, status: status, data: data, mime: mime)
         }
     }
 
@@ -225,13 +266,32 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
         return file.range(of: pattern, options: .regularExpression) == file.startIndex..<file.endIndex
     }
 
-    private static func readTsunamiFile(_ file: String) async throws -> Data {
-        let base = URL(string: "https://www.jma.go.jp/bosai/tsunami/data/")!
-        var request = URLRequest(url: base.appendingPathComponent(file), cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+    private static func newsURL(_ file: String) -> URL? {
+        let jma = "https://www.data.jma.go.jp"
+        switch file {
+        case "latest.xml": return URL(string: jma + "/developer/xml/feed/eqvol.xml")
+        case "history.xml": return URL(string: jma + "/developer/xml/feed/eqvol_l.xml")
+        case "forecasts.html": return URL(string: jma + "/eew/data/nc/fc_hist/index.html")
+        default:
+            let pattern = #"[0-9]{14}_[0-9]+_(?:VXSE5[123]|VXSE6[12]|VYSE5[012])_[A-Za-z0-9]+\.xml"#
+            guard file.range(of: pattern, options: .regularExpression) == file.startIndex..<file.endIndex else { return nil }
+            return URL(string: jma + "/developer/xml/data/" + file)
+        }
+    }
+
+    private static func readPublicFile(_ url: URL) async throws -> Data? {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        let (data, response) = try await tsunamiSession.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let (bytes, response) = try await publicFeedSession.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 404 { return nil }
+        let maximum = 2 * 1024 * 1024
+        guard status == 200, response.expectedContentLength <= Int64(maximum) else { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < maximum else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
         return data
     }
 

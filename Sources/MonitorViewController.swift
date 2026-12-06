@@ -10,7 +10,7 @@ final class MonitorViewController: UIViewController {
         get { UserDefaults.standard.bool(forKey: "notification_intro_seen") }
         set { UserDefaults.standard.set(newValue, forKey: "notification_intro_seen") }
     }
-    private lazy var monitor = MonitorWebView(feed: QuakeFeed()) { [weak self] in
+    private lazy var monitor = MonitorWebView(feed: QuakeFeed(), notifications: notifications) { [weak self] in
         self?.showNotificationSettings()
     }
 
@@ -35,6 +35,8 @@ final class MonitorViewController: UIViewController {
             monitor.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         ])
     }
+
+    func showTsunami() { monitor.showTsunami() }
 
     func becameActive() {
         active = true
@@ -124,7 +126,7 @@ final class MonitorViewController: UIViewController {
         } else if notifications.canSendUpdateNotices {
             withNotificationPermission { [weak self] in self?.notifications.setUpdates(true) }
         } else {
-            showMessage("アップデート通知にはプッシュ通知サーバーとApp Store IDの設定が必要です。")
+            showMessage("アップデート通知にはプッシュ通知サーバーの設定が必要です。")
         }
     }
 
@@ -164,7 +166,7 @@ final class MonitorViewController: UIViewController {
     }
 
     private func startUpdateChecks() {
-        guard active, welcomed, AppUpdates.storeURL != nil else { return }
+        guard active, welcomed else { return }
         updateTask?.cancel()
         updateTask = Task { [weak self] in
             while !Task.isCancelled, let self {
@@ -182,8 +184,8 @@ final class MonitorViewController: UIViewController {
         guard !(await monitor.isWarningOpen()), active, presentedViewController == nil, !Task.isCancelled else {
             return 15
         }
-        if let url = AppUpdates.storeURL {
-            // Record the offer immediately because opening the Store backgrounds the app.
+        if let url = AppUpdates.releaseURL(for: version) {
+            // Opening the update can background the app before it returns.
             AppUpdates.remember(version)
             _ = await UIApplication.shared.open(url)
         }
