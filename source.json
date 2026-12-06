@@ -13,10 +13,20 @@
       "bundleIdentifier": "jp.earthquakemonitor.app",
       "developerName": "B24023",
       "subtitle": "気象庁の地震情報と観測震度を地図で確認",
-      "localizedDescription": "気象庁の地震一覧、震央と観測震度の地図、最近の地震、地点名検索を利用できます。アプリ表示中はP2P地震情報の速報も確認できます。\n\niOS / iPadOS 16以降に対応します。この配布ビルドではプッシュ通知サーバーとApp Store IDが未設定のため、バックグラウンド通知と更新案内は利用できません。",
+      "localizedDescription": "気象庁の地震一覧・震度地図、緊急地震速報、津波警報・注意報、登録地域の警告、地震ニュースを利用できます。\n\niOS / iPadOS 16 以降に対応します。この配布ビルドでバックグラウンド通知を利用するには、有効な APNs 署名と配信サーバーの設定が必要です。",
       "iconURL": "https://raw.githubusercontent.com/B24023/earthquake-monitor-2-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "category": "utilities",
       "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-07T03:03:17+09:00",
+          "localizedDescription": "登録地域の津波警告・表示テスト、津波警報ページ、地震ニュース、気象庁の臨時情報を追加しました。",
+          "downloadURL": "https://github.com/B24023/earthquake-monitor-2-iOS/releases/download/v1.1.0/EarthquakeMonitor-1.1.0-unsigned.ipa",
+          "size": 302615,
+          "sha256": "65bf40bc51cdf0dd72f7e84d0b6baedc47234614656c65a303e4ec208667f513",
+          "minOSVersion": "16.0"
+        },
         {
           "version": "1.0.0",
           "buildVersion": "1",
