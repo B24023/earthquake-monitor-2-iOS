@@ -10,88 +10,116 @@
     <link rel="stylesheet" href="/assets/monitor.css?v=0.4.0">
     <script src="/assets/monitor.js?v=0.4.0" defer></script>
     <script src="/assets/realtime.js?v=0.4.0" defer></script>
+    <script src="/assets/tsunami.js" defer></script>
 </head>
 <body>
     <main>
-        <header class="masthead">
-            <div>
-                <h1>地震観測モニタ</h1>
-                <p>気象庁発表の観測震度</p>
-            </div>
-            <div class="feed">
-                <p id="feed-status" role="status">地震情報を取得中</p>
-                <p id="last-checked"></p>
-            </div>
-        </header>
+        <section id="earthquake-advisories" aria-label="気象庁の地震防災情報" hidden>
+            <p id="advisory-feed-status" role="status" hidden></p>
+            <ul id="advisory-list" aria-live="polite"></ul>
+        </section>
+        <nav class="monitor-nav" aria-label="地震・津波">
+            <a id="earthquake-nav" href="#earthquake" aria-current="page">地震観測</a>
+            <a id="tsunami-nav" href="#tsunami">津波警報</a>
+        </nav>
+        <div id="earthquake-page">
+            <header class="masthead">
+                <div>
+                    <h1>地震観測モニタ</h1>
+                    <p>気象庁発表の観測震度</p>
+                </div>
+                <div class="feed">
+                    <p id="feed-status" role="status">地震情報を取得中</p>
+                    <p id="last-checked"></p>
+                </div>
+            </header>
 
-        <div class="workspace">
-            <section class="map-panel" aria-labelledby="event-name">
-                <header class="event-header">
-                    <div class="maximum">
-                        <span>最大震度</span>
-                        <strong id="maximum" class="intensity" data-level="">—</strong>
-                    </div>
-                    <div class="event-summary">
-                        <div class="event-title">
-                            <h2 id="event-name">地震情報を取得中</h2>
-                            <span id="report-kind"></span>
+            <div class="workspace">
+                <section class="map-panel" aria-labelledby="event-name">
+                    <header class="event-header">
+                        <div class="maximum">
+                            <span>最大震度</span>
+                            <strong id="maximum" class="intensity" data-level="">—</strong>
                         </div>
-                        <dl class="metrics">
-                            <div><dt>発生</dt><dd id="origin">—</dd></div>
-                            <div><dt>マグニチュード</dt><dd id="magnitude">—</dd></div>
-                            <div><dt>深さ</dt><dd id="depth">—</dd></div>
-                        </dl>
+                        <div class="event-summary">
+                            <div class="event-title">
+                                <h2 id="event-name">地震情報を取得中</h2>
+                                <span id="report-kind"></span>
+                            </div>
+                            <dl class="metrics">
+                                <div><dt>発生</dt><dd id="origin">—</dd></div>
+                                <div><dt>マグニチュード</dt><dd id="magnitude">—</dd></div>
+                                <div><dt>深さ</dt><dd id="depth">—</dd></div>
+                            </dl>
+                        </div>
+                    </header>
+                    <figure>
+                        <canvas id="map" role="img" aria-label="日本周辺の震央と地点別の観測震度"></canvas>
+                        <div class="map-tools">
+                            <button type="button" id="focus" disabled>震源周辺</button>
+                            <button type="button" id="national">全国</button>
+                        </div>
+                        <figcaption>
+                            <span><span class="epicenter" aria-hidden="true">×</span> 震央</span>
+                            <span>観測震度</span>
+                            <ol id="legend" aria-label="震度の凡例"></ol>
+                        </figcaption>
+                    </figure>
+                    <p id="map-note" class="map-note" role="status">選択した地震の観測点を表示します。</p>
+                </section>
+
+                <aside class="recent-panel" aria-labelledby="recent-title">
+                    <div class="recent-header">
+                        <h2 id="recent-title">最近の地震</h2>
+                        <button type="button" id="latest" hidden>最新へ</button>
                     </div>
-                </header>
-                <figure>
-                    <canvas id="map" role="img" aria-label="日本周辺の震央と地点別の観測震度"></canvas>
-                    <div class="map-tools">
-                        <button type="button" id="focus" disabled>震源周辺</button>
-                        <button type="button" id="national">全国</button>
+                    <ol id="events" class="events"></ol>
+                    <p id="empty-events" class="empty">気象庁の地震情報を読み込んでいます。</p>
+                </aside>
+            </div>
+
+            <section class="observations" aria-labelledby="observation-title">
+                <div class="observations-header">
+                    <div>
+                        <h2 id="observation-title">各地の観測震度</h2>
+                        <p id="report-time"></p>
                     </div>
-                    <figcaption>
-                        <span><span class="epicenter" aria-hidden="true">×</span> 震央</span>
-                        <span>観測震度</span>
-                        <ol id="legend" aria-label="震度の凡例"></ol>
-                    </figcaption>
-                </figure>
-                <p id="map-note" class="map-note" role="status">選択した地震の観測点を表示します。</p>
+                    <label id="search-box" hidden>地点名で絞り込み
+                        <input id="search" type="search" autocomplete="off" placeholder="例　富津">
+                    </label>
+                </div>
+                <p id="observation-note" class="empty">地震を選ぶと、発表された観測震度が表示されます。</p>
+                <table id="observation-table" hidden>
+                    <thead><tr><th scope="col">観測点・地域</th><th scope="col">震度</th></tr></thead>
+                    <tbody id="observations"></tbody>
+                </table>
             </section>
 
-            <aside class="recent-panel" aria-labelledby="recent-title">
-                <div class="recent-header">
-                    <h2 id="recent-title">最近の地震</h2>
-                    <button type="button" id="latest" hidden>最新へ</button>
-                </div>
-                <ol id="events" class="events"></ol>
-                <p id="empty-events" class="empty">気象庁の地震情報を読み込んでいます。</p>
-            </aside>
+            <footer>
+                <p>気象庁の地震発表後に更新します。時刻は日本時間です。</p>
+                <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map">気象庁「地震情報」</a>をもとに地図・一覧を作成
+                    <span class="divider" aria-hidden="true">·</span>
+                    背景地図 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a></p>
+                <p style="font-size: .7rem">v1.0.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a></p>
+            </footer>
         </div>
 
-        <section class="observations" aria-labelledby="observation-title">
-            <div class="observations-header">
-                <div>
-                    <h2 id="observation-title">各地の観測震度</h2>
-                    <p id="report-time"></p>
-                </div>
-                <label id="search-box" hidden>地点名で絞り込み
-                    <input id="search" type="search" autocomplete="off" placeholder="例　富津">
-                </label>
-            </div>
-            <p id="observation-note" class="empty">地震を選ぶと、発表された観測震度が表示されます。</p>
-            <table id="observation-table" hidden>
-                <thead><tr><th scope="col">観測点・地域</th><th scope="col">震度</th></tr></thead>
-                <tbody id="observations"></tbody>
-            </table>
+        <section id="tsunami-page" aria-labelledby="tsunami-title" hidden>
+            <header class="masthead tsunami-header">
+                <h1 id="tsunami-title" tabindex="-1">津波警報・注意報</h1>
+                <button type="button" class="tsunami-refresh" id="tsunami-refresh">更新</button>
+            </header>
+            <section class="tsunami-status" id="tsunami-status">
+                <h2 id="tsunami-state" aria-live="polite">気象庁の発表を確認中</h2>
+                <p id="tsunami-headline" hidden></p>
+                <p id="tsunami-report-time" class="tsunami-meta" hidden></p>
+                <p id="tsunami-checked-time" class="tsunami-meta" hidden></p>
+            </section>
+            <div id="tsunami-regions"></div>
+            <footer>
+                <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=tsunami">気象庁の津波情報・地図</a> · 時刻は日本時間です。</p>
+            </footer>
         </section>
-
-        <footer>
-            <p>気象庁の地震発表後に更新します。時刻は日本時間です。</p>
-            <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map">気象庁「地震情報」</a>をもとに地図・一覧を作成
-                <span class="divider" aria-hidden="true">·</span>
-                背景地図 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a></p>
-            <p style="font-size: .7rem">v1.0.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a></p>
-        </footer>
         <noscript>地震情報の表示には JavaScript が必要です。</noscript>
     </main>
     <dialog id="recent-earthquake" aria-labelledby="recent-earthquake-title">

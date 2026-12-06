@@ -23,6 +23,11 @@ actor QuakeFeed {
     private static let reportTitles: Set<String> = [
         "震度速報", "震源・震度情報", "震源・震度に関する情報", "各地の震度に関する情報"
     ]
+    private static let hokkaidoAdvisory = "北海道・三陸沖後発地震注意情報"
+    private static let nankaiAdvisory = "南海トラフ地震臨時情報"
+    private static let nankaiFollowup = "南海トラフ地震関連解説情報"
+    private static let nankaiStatuses = ["調査中", "巨大地震注意", "巨大地震警戒", "調査終了"]
+    private static let publicReportTypes: Set<String> = ["発表", "訂正", "取消"]
     private static let coordinatePattern = try! NSRegularExpression(
         pattern: #"([+-][0-9]+(?:\.[0-9]+)?)([+-][0-9]+(?:\.[0-9]+)?)([+-][0-9]+)?/"#
     )
@@ -31,6 +36,7 @@ actor QuakeFeed {
     private var events: [Event] = []
     private var eventsByID: [String: Event] = [:]
     private var detailsByRevision: [String: Data] = [:]
+    private var advisories: [[String: String]] = []
     private var checkedAt: String?
     private var catalogRequest: Task<Data, Error>?
 
@@ -73,6 +79,24 @@ actor QuakeFeed {
         return result
     }
 
+    func advisoryFollowup(_ revision: String) async throws -> Data? {
+        guard advisories.contains(where: { $0["followupRevision"] == revision }) else { return nil }
+        if let cached = detailsByRevision[revision] { return cached }
+
+        let data = try await read(revision)
+        guard let report = try JSONSerialization.jsonObject(with: data) as? JSONObject,
+              let control = report["Control"] as? JSONObject, Self.text(control, "Status") == "通常",
+              let head = report["Head"] as? JSONObject,
+              Self.text(head, "Title").hasPrefix(Self.nankaiFollowup), Self.text(head, "InfoType") != "取消",
+              let headline = head["Headline"] as? JSONObject else { throw FeedError.unexpectedResponse }
+
+        let result = try JSONSerialization.data(withJSONObject: ["headline": Self.text(headline, "Text")])
+        if advisories.contains(where: { $0["followupRevision"] == revision }) {
+            detailsByRevision[revision] = result
+        }
+        return result
+    }
+
     private func refreshCatalog() async throws -> Data {
         var stale = false
         do {
@@ -81,7 +105,8 @@ actor QuakeFeed {
                 throw FeedError.invalidCatalog
             }
             let updated = Self.catalogEntries(rows)
-            let revisions = Set(updated.map(\.revision))
+            advisories = Self.advisoryEntries(rows)
+            let revisions = Set(updated.map(\.revision) + advisories.compactMap { $0["followupRevision"] })
             events = updated
             eventsByID = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
             detailsByRevision = detailsByRevision.filter { revisions.contains($0.key) }
@@ -95,6 +120,7 @@ actor QuakeFeed {
         guard let checkedAt else { throw FeedError.invalidCatalog }
         return try JSONSerialization.data(withJSONObject: [
             "events": events.map(\.json),
+            "advisories": advisories,
             "checkedAt": checkedAt,
             "stale": stale
         ])
@@ -151,6 +177,47 @@ actor QuakeFeed {
             events.append(Event(id: id, revision: revision, sortTime: occurredAt ?? reportedAt, json: json))
         }
         return Array(events.sorted(by: { $0.sortTime > $1.sortTime }).prefix(24))
+    }
+
+    private static func advisoryEntries(_ rows: [JSONObject]) -> [[String: String]] {
+        let clock = ISO8601DateFormatter()
+        let reports = rows.filter { row in
+            let title = text(row, "ttl")
+            return (title == hokkaidoAdvisory || title.hasPrefix(nankaiAdvisory) || title.hasPrefix(nankaiFollowup))
+                && publicReportTypes.contains(text(row, "ift"))
+                && clock.date(from: text(row, "rdt")) != nil
+        }.sorted { first, second in
+            let firstTime = text(first, "rdt")
+            let secondTime = text(second, "rdt")
+            return firstTime == secondTime ? text(first, "ctt") > text(second, "ctt") : firstTime > secondTime
+        }
+
+        var results: [[String: String]] = []
+        if let report = reports.first(where: { text($0, "ttl") == hokkaidoAdvisory }) {
+            results.append([
+                "kind": "hokkaido", "title": hokkaidoAdvisory, "reportedAt": text(report, "rdt"),
+                "status": text(report, "ift") == "取消" ? "取消" : "発表あり",
+            ])
+        }
+        if let report = reports.first(where: { text($0, "ttl").hasPrefix(nankaiAdvisory) }) {
+            let title = text(report, "ttl")
+                .replacingOccurrences(of: "（", with: "(").replacingOccurrences(of: "）", with: ")")
+            let keyword = nankaiStatuses.first { title == "\(nankaiAdvisory)(\($0))" }
+            let status = text(report, "ift") == "取消" ? "取消" : (keyword ?? "発表あり")
+            let reportedAt = text(report, "rdt")
+            var advisory = ["kind": "nankai", "title": nankaiAdvisory, "status": status, "reportedAt": reportedAt]
+            // VYSE51 is an ad hoc follow-up. The monthly VYSE52 has no bearing on this status.
+            if status == "巨大地震警戒" || status == "巨大地震注意",
+               let followup = reports.first(where: {
+                   text($0, "ttl").hasPrefix(nankaiFollowup) && text($0, "rdt") > reportedAt
+                       && matches(text($0, "json"), #"[0-9]{14}_[0-9]{14}_VYSE51_[0-9]+\.json"#)
+               }), text(followup, "ift") != "取消" {
+                advisory["followupRevision"] = text(followup, "json")
+                advisory["followupAt"] = text(followup, "rdt")
+            }
+            results.append(advisory)
+        }
+        return results.sorted { ($0["reportedAt"] ?? "") > ($1["reportedAt"] ?? "") }
     }
 
     private static func epicenter(_ value: String) -> (point: [String: Double], depth: Double?)? {

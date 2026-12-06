@@ -15,6 +15,33 @@ button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #13816e; outline-offset: 3px; }
 a { color: #105f54; text-underline-offset: .2em; }
+.monitor-nav {
+    display: flex; flex-wrap: wrap; gap: .25rem; width: fit-content; max-width: 100%;
+    margin: 0 0 1rem; padding: .22rem; background: #e2ebe8; border-radius: .72rem;
+}
+.monitor-nav a {
+    padding: .4rem .8rem; border-radius: .5rem; font-size: .87rem; font-weight: 750; text-decoration: none;
+}
+.monitor-nav a[aria-current="page"] { color: white; background: #116457; }
+main[data-view="tsunami"] #earthquake-advisories { display: none; }
+#earthquake-advisories { margin-bottom: 1.1rem; }
+#advisory-feed-status { color: #49636b; font-size: .82rem; margin-bottom: .45rem; }
+#advisory-list { display: grid; gap: .55rem; padding: 0; margin: 0; list-style: none; }
+.advisory {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: .45rem .85rem; padding: .72rem .9rem;
+    border: 1px solid #d8e2df; border-inline-start: 4px solid #7b9195;
+    border-radius: .75rem; background: #fff;
+}
+.advisory[data-level="attention"] { border-color: #dbc38f; border-inline-start-color: #a76810; background: #fff9ee; }
+.advisory[data-level="warning"] { border-color: #e4b8b0; border-inline-start-color: #aa362a; background: #fff4f1; }
+.advisory-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .55rem; }
+.advisory-heading h2 { font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }
+.advisory-status { border-radius: .3rem; padding: .13rem .4rem; background: #eaf0ef; color: #365358; font-size: .78rem; font-weight: 800; }
+.advisory[data-level="attention"] .advisory-status { background: #f7e4b2; color: #694100; }
+.advisory[data-level="warning"] .advisory-status { background: #f8d9d2; color: #821e17; }
+.advisory-meta { color: #49636b; font-size: .78rem; margin-top: .26rem; }
+.advisory a { font-size: .82rem; }
 .masthead {
     display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap;
     gap: .7rem 1.5rem; margin-bottom: 1.35rem;
@@ -101,6 +128,29 @@ th, td { padding: .52rem 1.1rem; border-bottom: 1px solid #e3ece7; }
 th { background: #edf5f0; }
 th:last-child, td:last-child { width: 6rem; }
 footer { margin-top: 1rem; font-size: .78rem; line-height: 1.6; }
+.tsunami-header { align-items: center; margin-bottom: .9rem; }
+.tsunami-refresh { padding: .4rem .75rem; border: 1px solid #b8cbc6; border-radius: .55rem; background: #fff; color: #105f54; }
+.tsunami-status, .tsunami-group {
+    padding: 1rem; margin-bottom: .8rem; border: 1px solid #d8e2df; border-radius: .85rem;
+    border-inline-start: 4px solid var(--tsunami-color, #7b9195); background: #fff;
+}
+.tsunami-status h2, .tsunami-group h2 { font-size: 1.12rem; line-height: 1.4; }
+.tsunami-status p { margin-top: .4rem; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.tsunami-meta { color: #49636b; font-size: .8rem; }
+[data-tsunami-level="major"] { --tsunami-color: #6a247e; }
+[data-tsunami-level="warning"] { --tsunami-color: #b02e29; }
+[data-tsunami-level="advisory"] { --tsunami-color: #93600a; }
+[data-tsunami-level="unknown"] { --tsunami-color: #a76810; }
+.tsunami-status[data-tsunami-level="major"] { background: #f9edf9; }
+.tsunami-status[data-tsunami-level="warning"] { background: #fff2f0; }
+.tsunami-status[data-tsunami-level="advisory"], .tsunami-status[data-tsunami-level="unknown"] { background: #fff9ee; }
+.tsunami-group h2 { color: var(--tsunami-color, #365358); }
+.tsunami-group ul { padding: 0; margin: .35rem 0 0; list-style: none; }
+.tsunami-group li { border-top: 1px solid #e2ece8; padding: .65rem 0; }
+.tsunami-group li:last-child { padding-bottom: 0; }
+.tsunami-region-details { display: flex; gap: .4rem 1.25rem; flex-wrap: wrap; margin-top: .32rem; font-size: .86rem; }
+.tsunami-region-details dt { color: #49636b; font-size: .76rem; }
+.tsunami-region-details dd { font-weight: 650; line-height: 1.55; }
 .divider { padding-inline: .4rem; }
 #recent-earthquake {
     width: min(24rem, calc(100% - 2rem));

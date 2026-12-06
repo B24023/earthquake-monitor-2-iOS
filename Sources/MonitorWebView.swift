@@ -55,7 +55,9 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
 
     func isWarningOpen() async -> Bool {
         guard !webView.isLoading, !needsReload else { return true }
-        let result = try? await webView.evaluateJavaScript("document.querySelector('#recent-earthquake[open]') !== null")
+        let result = try? await webView.evaluateJavaScript(
+            "document.querySelector('#recent-earthquake[open], #tsunami-page:not([hidden])[data-alert]') !== null"
+        )
         return result as? Bool ?? true
     }
 
@@ -112,11 +114,18 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
         "/assets/monitor.css": (file: "monitor", ext: "css", mime: "text/css"),
         "/assets/monitor.js": (file: "monitor", ext: "js", mime: "text/javascript"),
         "/assets/realtime.js": (file: "realtime", ext: "js", mime: "text/javascript"),
+        "/assets/tsunami.js": (file: "tsunami", ext: "js", mime: "text/javascript"),
         "/assets/land.json": (file: "land", ext: "json", mime: "application/json"),
     ]
 
     private let feed: QuakeFeed
     private var requests: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private static let tsunamiSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 6
+        configuration.timeoutIntervalForResource = 10
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
 
     init(feed: QuakeFeed) { self.feed = feed }
 
@@ -152,6 +161,16 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
         case let path where path.hasPrefix(catalogPath + "/"):
             let id = String(path.dropFirst(catalogPath.count + 1))
             request(urlSchemeTask, failureStatus: 502) { [feed] in try await feed.detail(id) }
+        case let path where path.hasPrefix("/api/advisory-followup/"):
+            let revision = String(path.dropFirst("/api/advisory-followup/".count))
+            request(urlSchemeTask, failureStatus: 502) { [feed] in try await feed.advisoryFollowup(revision) }
+        case let path where path.hasPrefix("/api/tsunami/"):
+            let file = String(path.dropFirst("/api/tsunami/".count))
+            guard url.query == nil, Self.isTsunamiFile(file) else {
+                send(urlSchemeTask, status: 400)
+                return
+            }
+            request(urlSchemeTask, failureStatus: 502) { try await Self.readTsunamiFile(file) }
         case "/api/p2p/history":
             guard let query = url.query, query == "codes=556&limit=10" || query == "codes=551&limit=30" else {
                 send(urlSchemeTask, status: 400)
@@ -197,6 +216,22 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler {
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
             throw URLError(.badServerResponse)
         }
+        return data
+    }
+
+    private static func isTsunamiFile(_ file: String) -> Bool {
+        if file == "list.json" || file == "clearweb.json" { return true }
+        let pattern = #"[0-9]{14}_[0-9]{14}_VTSE41_[0-9]+\.json"#
+        return file.range(of: pattern, options: .regularExpression) == file.startIndex..<file.endIndex
+    }
+
+    private static func readTsunamiFile(_ file: String) async throws -> Data {
+        let base = URL(string: "https://www.jma.go.jp/bosai/tsunami/data/")!
+        var request = URLRequest(url: base.appendingPathComponent(file), cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await tsunamiSession.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return data
     }
 

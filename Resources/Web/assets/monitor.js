@@ -14,6 +14,15 @@ const timeOptions = {
 };
 const japaneseTime = new Intl.DateTimeFormat("ja-JP", timeOptions);
 const japaneseTimeWithSeconds = new Intl.DateTimeFormat("ja-JP", { ...timeOptions, second: "2-digit" });
+const japaneseDateTime = new Intl.DateTimeFormat("ja-JP", { ...timeOptions, year: "numeric" });
+const advisoryPages = new Map([
+    ["hokkaido", "https://www.jma.go.jp/bosai/nceq/"],
+    ["nankai", "https://www.jma.go.jp/bosai/nteq/"],
+]);
+const dayMs = 24 * 60 * 60 * 1000;
+const advisoryHighlightDays = new Map([
+    ["調査中", 1], ["巨大地震警戒", 14], ["巨大地震注意", 7], ["発表あり", 7],
+]);
 
 let land = [];
 let mapFailed = false;
@@ -29,6 +38,10 @@ let catalogLoading = false;
 let catalogChecked = false;
 let catalogTimer;
 let catalogSuspended = false;
+let advisorySnapshot;
+let advisoryFollowup;
+let advisoryRequest;
+let advisoryRenderKey;
 
 function intensityText(value) {
     return value?.replace("-", "弱").replace("+", "強") || "—";
@@ -47,6 +60,95 @@ function formatTime(value, formatter = japaneseTime) {
 function updateTime(element, value) {
     element.dateTime = value || "";
     element.textContent = formatTime(value);
+}
+
+function nankaiCallEnded(advisory, headline) {
+    if (!headline || !["巨大地震注意", "巨大地震警戒"].includes(advisory.status)) return false;
+    const date = Object.fromEntries(japaneseTime.formatToParts(Date.parse(advisory.reportedAt))
+        .map(({ type, value }) => [type, value]));
+    const number = value => String(Number(value)).padStart(2, "0").replace(/^0/, "0?");
+    const release = new RegExp(`(?:^|[^0-9])${number(date.month)}月${number(date.day)}日`
+        + `${number(date.hour)}時${number(date.minute)}分[^。]{0,40}南海トラフ地震臨時情報\\(${advisory.status}\\)`);
+    const text = headline.normalize("NFKC").replace(/\s/g, "");
+    const ended = /特別な注意の呼び[か掛]け」?(?:の期間)?(?:を|は)、?終了(?:しました|しています|となりました)/;
+    // A follow-up must refer to the exact bulletin before it can change its displayed status.
+    return release.test(text) && ended.test(text);
+}
+
+function renderAdvisories() {
+    const { advisories, stale, checkedAt } = advisorySnapshot;
+    const now = Date.now();
+    const cards = [];
+    for (const advisory of advisories) {
+        const url = advisoryPages.get(advisory.kind);
+        const issued = Date.parse(advisory.reportedAt);
+        if (!url || !Number.isFinite(issued)) continue;
+        const age = now - issued;
+        const closed = ["取消", "調査終了"].includes(advisory.status);
+        if (age >= (closed ? 1 : 30) * dayMs) continue;
+
+        const headline = advisoryFollowup?.revision === advisory.followupRevision ? advisoryFollowup?.headline : null;
+        const ended = nankaiCallEnded(advisory, headline);
+        const recent = age < (advisoryHighlightDays.get(advisory.status) ?? 1) * dayMs;
+        const level = stale || closed || ended || !recent ? "neutral"
+            : advisory.status === "巨大地震警戒" ? "warning" : "attention";
+        cards.push({ ...advisory, url, level, ended, recent });
+    }
+
+    const key = JSON.stringify([cards, stale ? checkedAt : null, stale]);
+    if (key === advisoryRenderKey) return;
+    advisoryRenderKey = key;
+    find("earthquake-advisories").hidden = !cards.length;
+    const status = find("advisory-feed-status");
+    status.hidden = !stale;
+    status.textContent = stale ? `更新できません。最終取得 ${formatTime(checkedAt, japaneseDateTime)} JST 時点の発表です。` : "";
+    find("advisory-list").replaceChildren(...cards.map(advisory => {
+        const item = document.createElement("li");
+        item.className = "advisory";
+        item.dataset.level = advisory.level;
+        const content = document.createElement("div");
+        const heading = document.createElement("div");
+        heading.className = "advisory-heading";
+        const title = document.createElement("h2");
+        title.textContent = advisory.title;
+        const badge = document.createElement("span");
+        badge.className = "advisory-status";
+        badge.textContent = advisory.ended ? "特別な注意の呼びかけ終了" : advisory.status;
+        heading.append(title, badge);
+
+        const meta = document.createElement("p");
+        meta.className = "advisory-meta";
+        const time = document.createElement("time");
+        time.dateTime = advisory.reportedAt;
+        time.textContent = `${formatTime(advisory.reportedAt, japaneseDateTime)} JST`;
+        meta.append(advisory.recent ? "発表 " : "前回の発表 ", time);
+        if (advisory.ended) meta.append(`（${advisory.status}） · 続報 ${formatTime(advisory.followupAt)} JST`);
+        content.append(heading, meta);
+
+        const link = document.createElement("a");
+        link.href = advisory.url;
+        link.textContent = "気象庁の発表を確認";
+        link.setAttribute("aria-label", `${advisory.title}を気象庁で確認`);
+        item.append(content, link);
+        return item;
+    }));
+}
+
+function updateAdvisories({ advisories = [], stale, checkedAt }) {
+    advisorySnapshot = { advisories, stale, checkedAt };
+    renderAdvisories();
+    const revision = advisories.find(advisory => advisory.followupRevision)?.followupRevision;
+    if (!revision || stale || advisoryRequest === revision || advisoryFollowup?.revision === revision) return;
+    advisoryRequest = revision;
+    json(`/api/advisory-followup/${encodeURIComponent(revision)}`).then(result => {
+        if (advisoryRequest !== revision) return;
+        advisoryFollowup = { revision, headline: result.headline };
+        renderAdvisories();
+    }).catch(() => {
+        // Keep the official bulletin and retry its follow-up on the next catalog refresh.
+    }).finally(() => {
+        if (advisoryRequest === revision) advisoryRequest = undefined;
+    });
 }
 
 function json(url) {
@@ -281,6 +383,7 @@ async function refresh() {
     let refreshAt = performance.now() + CATALOG_POLL_MS;
     try {
         const data = await json("/api/earthquakes");
+        updateAdvisories(data);
         if (Number.isFinite(data.refreshAfterMs) && data.refreshAfterMs >= 0) {
             refreshAt = Math.min(refreshAt, performance.now() + data.refreshAfterMs + 1);
         }
@@ -312,6 +415,7 @@ async function refresh() {
         const target = selected || catalog[0];
         if (target.revision !== currentEvent?.revision || !currentDetails) selectEvent(target);
     } catch {
+        if (advisorySnapshot) updateAdvisories({ ...advisorySnapshot, stale: true });
         const status = find("feed-status");
         status.dataset.state = "stale";
         status.textContent = catalog.length ? "一覧の更新が停止しています" : "地震情報を取得できません";
