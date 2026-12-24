@@ -1,6 +1,7 @@
 const jstOffsetMs = 9 * 60 * 60 * 1_000;
 const notificationLifetimeMs = 10 * 60 * 1_000;
 const issueTimePattern = /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?$/;
+const strongObservedScales = new Map([[45, "5弱"], [50, "5強"], [55, "6弱"], [60, "6強"], [70, "7"]]);
 
 function issueTime(value) {
     const match = typeof value === "string" && issueTimePattern.exec(value);
@@ -27,16 +28,17 @@ function numericText(value) {
     return typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
 
-export function parseWarning(frame, now = Date.now()) {
+function decodeFrame(frame) {
     if (typeof frame !== "string" || frame.length > 131_072) return null;
-
-    let message;
     try {
-        message = JSON.parse(frame);
+        return JSON.parse(frame);
     } catch {
         return null;
     }
+}
 
+export function parseWarning(frame, now = Date.now()) {
+    const message = decodeFrame(frame);
     if (![556, "556"].includes(message?.code) || isFlagged(message.training) || isFlagged(message.test)
         || typeof message.cancelled !== "boolean") return null;
 
@@ -54,6 +56,47 @@ export function parseWarning(frame, now = Date.now()) {
         }
     }
     return { eventId, serial, issued, areas: [...areas], cancelled: message.cancelled };
+}
+
+export function parseObservation(frame, now = Date.now()) {
+    const message = decodeFrame(frame);
+    if (![551, "551"].includes(message?.code) || isFlagged(message.training) || isFlagged(message.test)
+        || isFlagged(message.cancelled) || !["ScalePrompt", "ScaleAndDestination", "DetailScale"].includes(message.issue?.type)) return null;
+
+    const id = message.id;
+    const scale = message.earthquake?.maxScale;
+    const intensity = strongObservedScales.get(scale);
+    const occurred = issueTime(message.earthquake?.time);
+    const issued = issueTime(message.issue?.time);
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,48}$/.test(id) || !intensity || !occurred || !issued
+        || occurred.milliseconds < now - notificationLifetimeMs || occurred.milliseconds > now + 5_000
+        || issued.milliseconds < occurred.milliseconds - 5_000 || issued.milliseconds > now + 5_000
+        || issued.milliseconds < now - 120_000) return null;
+
+    const epicenter = message.earthquake?.hypocenter?.name;
+    const name = typeof epicenter === "string" ? [...epicenter.trim()].slice(0, 100).join("") : "";
+    return { id, scale, intensity, occurred, issued, name };
+}
+
+export function observationNotification(report, eventId, firstAlert) {
+    const { intensity, name, occurred } = report;
+    const body = `${name ? `震源 ${name}\n` : ""}発生 ${occurred.asDisplayed}\nP2P地震情報による観測情報`;
+    const identifier = `observation-${eventId}`;
+    const payload = {
+        aps: {
+            alert: { title: `地震情報（最大震度${intensity}）`, body },
+            category: "earthquake-warning",
+            "thread-id": identifier,
+        },
+        kind: "observation",
+    };
+    if (firstAlert) payload.aps.sound = "default";
+    return {
+        payload,
+        collapseId: identifier,
+        expiration: Math.floor((occurred.milliseconds + notificationLifetimeMs) / 1_000),
+        priority: "10",
+    };
 }
 
 export function warningNotification(report, firstAlert) {

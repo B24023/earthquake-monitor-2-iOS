@@ -3,3 +3,7 @@
 !.env.example
 data/
 *.p8
+node_modules/
+secrets/
+firebase-service-account.json
+*-firebase-adminsdk-*.json

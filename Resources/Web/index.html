@@ -8,11 +8,13 @@
     <title>地震観測モニタ</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/assets/monitor.css?v=0.6.0">
+    <link rel="stylesheet" href="/assets/weather.css">
     <script src="/assets/monitor.js?v=0.5.0" defer></script>
     <script src="/assets/realtime.js?v=0.6.0" defer></script>
     <script src="/assets/tsunami-bulletins.js" defer></script>
     <script src="/assets/tsunami.js?v=0.6.0" defer></script>
     <script src="/assets/earthquake-news.js?v=0.6.0" defer></script>
+    <script src="/assets/weather.js" defer></script>
 </head>
 <body>
     <main>
@@ -21,10 +23,11 @@
             <p id="advisory-feed-status" role="status" hidden></p>
             <ul id="advisory-list" aria-live="polite"></ul>
         </section>
-        <nav class="monitor-nav" aria-label="地震・津波">
+        <nav class="monitor-nav" aria-label="地震・津波・気象情報">
             <a id="earthquake-nav" href="#earthquake" aria-current="page">地震観測</a>
             <a id="earthquake-news-nav" href="#earthquake-news">地震ニュース</a>
             <a id="tsunami-nav" href="#tsunami">津波警報</a>
+            <a id="weather-nav" href="#weather">気象・水害</a>
         </nav>
         <div id="earthquake-page">
             <header class="masthead">
@@ -104,7 +107,7 @@
                 <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map">気象庁「地震情報」</a>をもとに地図・一覧を作成
                     <span class="divider" aria-hidden="true">·</span>
                     背景地図 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a></p>
-                <p style="font-size: .7rem">v1.1.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
+                <p style="font-size: .7rem">v1.2.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
             </footer>
         </div>
 
@@ -148,7 +151,41 @@
             <div id="tsunami-regions"></div>
             <footer>
                 <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=tsunami">気象庁の津波情報・地図</a> · 時刻は日本時間です。</p>
-                <p style="font-size: .7rem">v1.1.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
+                <p style="font-size: .7rem">v1.2.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
+            </footer>
+        </section>
+        <section id="weather-page" aria-labelledby="weather-title" hidden>
+            <header class="masthead">
+                <div>
+                    <h1 id="weather-title" tabindex="-1">気象・水害情報</h1>
+                    <p>気象庁が発表した全国の警報・注意報</p>
+                </div>
+                <div class="feed">
+                    <p id="weather-status" role="status">発表情報を取得中</p>
+                    <p id="weather-checked"></p>
+                </div>
+            </header>
+
+            <section class="observations weather-panel" aria-labelledby="flood-title">
+                <div class="observations-header">
+                    <h2 id="flood-title">河川の氾濫</h2>
+                    <a href="https://www.jma.go.jp/bosai/flood/">気象庁の指定河川洪水予報</a>
+                </div>
+                <p id="flood-status" class="empty">読み込み中</p>
+                <ul id="flood-alerts" class="weather-list" hidden></ul>
+            </section>
+
+            <section class="observations weather-panel" aria-labelledby="rain-title">
+                <div class="observations-header">
+                    <h2 id="rain-title">大雨</h2>
+                    <a href="https://www.jma.go.jp/bosai/warning/">気象庁の警報・注意報</a>
+                </div>
+                <p id="rain-status" class="empty">読み込み中</p>
+                <ul id="rain-alerts" class="weather-list" hidden></ul>
+            </section>
+            <footer>
+                <p>出典 気象庁の公開情報をもとに一覧を作成。時刻は日本時間です。</p>
+                <p><a href="#earthquake">地震観測へ戻る</a></p>
             </footer>
         </section>
         <noscript>地震情報の表示には JavaScript が必要です。</noscript>

@@ -1,12 +1,13 @@
 import { newerVersion, validVersion } from "./devices.mjs";
-import { parseWarning, warningNotification } from "./warning.mjs";
+import { observationNotification, parseObservation, parseWarning, warningNotification } from "./warning.mjs";
 import TsunamiBulletins from "../Resources/Web/assets/tsunami-bulletins.js";
 
 const warningURL = "wss://api.p2pquake.net/v2/ws";
 const eventLifetimeMs = 10 * 60_000;
 const maxEvents = 64;
 const firstRetryMs = 2_000;
-const updateCheckMs = 60 * 60_000;
+const updateCheckMs = 10 * 60_000;
+const updateReleaseHoldMs = 60 * 60_000;
 
 async function deliver(devices, apns, store, makeNotification, concurrency) {
     const receipts = [];
@@ -36,7 +37,7 @@ async function deliver(devices, apns, store, makeNotification, concurrency) {
         }
     }
     await Promise.all(Array.from({ length: Math.min(devices.length, concurrency) }, sendNext));
-    for (const [reason, count] of failures) console.warn(`APNs ${reason}: ${count} request(s).`);
+    for (const [reason, count] of failures) console.warn(`FCM ${reason}: ${count} request(s).`);
     await store.applyReceipts(receipts);
 }
 
@@ -76,6 +77,48 @@ export function warningDelivery(apns, store) {
                 };
             }, 16);
         }).catch(error => console.error("Warning dispatch failed:", error.message));
+        return pending;
+    };
+}
+
+export function observationDelivery(apns, store) {
+    const handled = new Map();
+    let pending = Promise.resolve();
+
+    return frame => {
+        const report = parseObservation(frame);
+        if (!report) return pending;
+        pending = pending.then(async () => {
+            const expiresAt = report.occurred.milliseconds + eventLifetimeMs;
+            if (expiresAt <= Date.now()) return;
+            for (const [id, event] of handled) {
+                if (event.expiresAt <= Date.now()) handled.delete(id);
+            }
+
+            // The feed assigns a new ID to each bulletin, not each earthquake.
+            const minute = Math.floor(report.occurred.milliseconds / 60_000);
+            let event = [...handled.values()].find(candidate => candidate.minute === minute
+                && (!candidate.name || !report.name || candidate.name === report.name));
+            if (!event) {
+                if (handled.size >= maxEvents) handled.delete(handled.keys().next().value);
+                event = { id: report.id, minute, name: report.name, expiresAt, scale: 0, sentScales: new Map() };
+                handled.set(event.id, event);
+            }
+            if (report.scale < event.scale || report.issued.milliseconds < (event.issuedAt ?? 0)) return;
+            event.scale = report.scale;
+            event.issuedAt = report.issued.milliseconds;
+            if (report.name) event.name = report.name;
+
+            const devices = [...store.values()].filter(device => device.warnings);
+            await deliver(devices, apns, store, device => {
+                const sentScale = event.sentScales.get(device.token) ?? 0;
+                if (sentScale >= report.scale || !store.get(device.token)?.warnings) return null;
+                return {
+                    ...observationNotification({ ...report, name: event.name }, event.id, sentScale === 0),
+                    accepted: () => event.sentScales.set(device.token, report.scale),
+                };
+            }, 16);
+        }).catch(error => console.error("Observation dispatch failed:", error.message));
         return pending;
     };
 }
@@ -150,21 +193,58 @@ export async function lookupVersion(config, fetchStore = fetch) {
     const url = new URL("https://itunes.apple.com/lookup");
     url.searchParams.set("id", config.appStoreID);
     url.searchParams.set("country", "jp");
-    const response = await fetchStore(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    url.searchParams.set("entity", "software");
+    // App Store lookup responses can be cached for a day after a new release.
+    url.searchParams.set("_", String(Date.now()));
+    const response = await fetchStore(url, {
+        redirect: "error",
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache", "Pragma": "no-cache" },
+        signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) throw new Error(`App Store lookup returned HTTP ${response.status}.`);
     const result = await response.json();
     if (!Array.isArray(result?.results)) throw new Error("App Store lookup returned an invalid result.");
     const app = result.results.find(item => String(item?.trackId) === config.appStoreID && item.bundleId === config.topic);
+    const releaseDate = Date.parse(app?.currentVersionReleaseDate);
+    if (Number.isFinite(releaseDate) && releaseDate > Date.now()) return undefined;
     return validVersion(app?.version) ? app.version : undefined;
 }
 
-export async function sendUpdates(config, apns, store, fetchStore) {
+export async function sendUpdates(config, apns, store, confirmation, fetchStore = fetch, now = () => performance.now()) {
     const subscribed = [...store.values()].filter(device => device.updates && device.appVersion);
-    if (!subscribed.length) return;
-    const version = await lookupVersion(config, fetchStore);
-    if (!version) return;
+    if (!subscribed.length) {
+        confirmation.version = undefined;
+        return;
+    }
+    let version;
+    try {
+        version = await lookupVersion(config, fetchStore);
+    } catch (error) {
+        confirmation.version = undefined;
+        throw error;
+    }
+    if (!version) {
+        confirmation.version = undefined;
+        return;
+    }
     const devices = subscribed.filter(device => newerVersion(version, device.appVersion)
         && newerVersion(version, device.offeredVersion));
+    if (config.appStoreID) {
+        const checkedAt = now();
+        // The lookup API can announce a version before devices can download it.
+        // Wait for repeated observations of the same version over an hour.
+        if (confirmation.version !== version) {
+            confirmation.version = version;
+            confirmation.firstSeenAt = checkedAt;
+        }
+        const remaining = updateReleaseHoldMs - (checkedAt - confirmation.firstSeenAt);
+        if (remaining > 0) {
+            console.info(`App update check: detected ${version}, ${devices.length} eligible registration(s), waiting ${Math.ceil(remaining / 60_000)} minute(s) for App Store release propagation.`);
+            return;
+        }
+    }
+    console.info(`App update check: published ${version}, ${devices.length} eligible registration(s).`);
     const payload = {
         aps: {
             alert: {
@@ -179,18 +259,20 @@ export async function sendUpdates(config, apns, store, fetchStore) {
     const expiration = Math.floor(Date.now() / 1_000) + 86_400;
     await deliver(devices, apns, store, device => {
         const current = store.get(device.token);
-        if (!current?.updates || !current.appVersion || !newerVersion(version, current.appVersion)) return null;
-        return { payload, expiration, collapseId: "app-update", priority: "5", offeredVersion: version };
+        if (!current?.updates || !current.appVersion || !newerVersion(version, current.appVersion)
+                || !newerVersion(version, current.offeredVersion)) return null;
+        return { payload, expiration, collapseId: "app-update", priority: "10", offeredVersion: version };
     }, 4);
 }
 
 export function startUpdateChecks(config, apns, store) {
     let running = false;
+    const confirmation = {};
     async function check() {
         if (running) return;
         running = true;
         try {
-            await sendUpdates(config, apns, store);
+            await sendUpdates(config, apns, store, confirmation);
         } catch (error) {
             console.warn("App update check failed:", error.message);
         } finally {

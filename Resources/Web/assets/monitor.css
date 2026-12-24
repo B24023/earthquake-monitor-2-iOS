@@ -186,6 +186,10 @@ footer { margin-top: 1rem; font-size: .78rem; line-height: 1.6; }
     background: #eff7f3;
 }
 
+@media (max-width: 440px) {
+    .monitor-nav a { padding-inline: .4rem; }
+}
+
 @media (max-width: 760px) {
     main { width: calc(100% - 1.35rem); padding: 1.15rem 0; }
     .workspace { grid-template-columns: minmax(0, 1fr); }

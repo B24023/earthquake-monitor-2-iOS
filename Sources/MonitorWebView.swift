@@ -127,6 +127,8 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScript
     private static let assets = [
         "/": (file: "index", ext: "html", mime: "text/html"),
         "/assets/monitor.css": (file: "monitor", ext: "css", mime: "text/css"),
+        "/assets/weather.css": (file: "weather", ext: "css", mime: "text/css"),
+        "/assets/weather.js": (file: "weather", ext: "js", mime: "text/javascript"),
         "/assets/monitor.js": (file: "monitor", ext: "js", mime: "text/javascript"),
         "/assets/realtime.js": (file: "realtime", ext: "js", mime: "text/javascript"),
         "/assets/earthquake-news.js": (file: "earthquake-news", ext: "js", mime: "text/javascript"),
@@ -193,6 +195,13 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScript
         case let path where path.hasPrefix("/api/advisory-followup/"):
             let revision = String(path.dropFirst("/api/advisory-followup/".count))
             request(urlSchemeTask, failureStatus: 502) { [feed] in try await feed.advisoryFollowup(revision) }
+        case "/api/weather":
+            guard url.query == nil else {
+                send(urlSchemeTask, status: 400)
+                return
+            }
+            let endpoint = URL(string: "https://217.142.233.105/api/weather")!
+            request(urlSchemeTask, failureStatus: 502) { try await Self.readPublicFile(endpoint) }
         case "/api/tsunami-region":
             let data = try? JSONEncoder().encode(notifications.tsunamiRegion ?? "")
             send(urlSchemeTask, status: data == nil ? 500 : 200, data: data)

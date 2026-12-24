@@ -117,7 +117,7 @@
     }
 
     function syncPage(fromNavigation) {
-        const views = ["earthquake", "earthquake-news", "tsunami"];
+        const views = ["earthquake", "earthquake-news", "tsunami", "weather"];
         const hash = window.location.hash.slice(1);
         const current = views.includes(hash) ? hash : "earthquake";
         document.querySelector("main").dataset.view = current;

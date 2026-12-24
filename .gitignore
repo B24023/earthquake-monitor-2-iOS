@@ -1,4 +1,5 @@
 /Config/Monitor.local.xcconfig
+/Config/GoogleService-Info.plist
 /DerivedData/
 xcuserdata/
 *.xcuserstate

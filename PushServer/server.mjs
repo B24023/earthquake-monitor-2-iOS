@@ -1,19 +1,13 @@
 import { createServer } from "node:http";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { APNs } from "./apns.mjs";
-import { DeviceStore, StoreFullError, deviceTokenPattern, validPreferences } from "./devices.mjs";
-import { startTsunamiChecks, startUpdateChecks, startWarningStream, warningDelivery } from "./delivery.mjs";
+import { FCM } from "./fcm.mjs";
+import { DeviceStore, OwnershipConflictError, StoreFullError, deviceTokenPattern, validPreferences } from "./devices.mjs";
+import { observationDelivery, startTsunamiChecks, startUpdateChecks, startWarningStream, warningDelivery } from "./delivery.mjs";
+import { Registration, RequestError } from "./registration.mjs";
 
 const bodyLimit = 1_024;
 const devicePath = "/v1/devices/";
-
-class RequestError extends Error {
-    constructor(status) {
-        super(`HTTP ${status}`);
-        this.status = status;
-    }
-}
 
 function readConfig(env) {
     function required(name, pattern) {
@@ -30,16 +24,16 @@ function readConfig(env) {
 
     const appStoreID = env.APP_STORE_ID || undefined;
     if (appStoreID && !/^\d{1,20}$/.test(appStoreID)) throw new Error("Set a valid APP_STORE_ID.");
+    const database = resolve(env.DEVICE_STORE_PATH || "./data/fcm-devices.json");
     return {
         host: env.HOST || "127.0.0.1",
         port: positiveInteger("PORT", 8787, 65_535),
-        database: resolve(env.DEVICE_STORE_PATH || "./data/devices.json"),
+        database,
+        deletionDatabase: resolve(dirname(database), "account-deletions.json"),
         maxDevices: positiveInteger("MAX_DEVICES", 10_000, 100_000),
-        environment: required("APNS_ENVIRONMENT", /^(development|production)$/),
-        keyId: required("APNS_KEY_ID", /^[A-Z0-9]{10}$/),
-        teamId: required("APNS_TEAM_ID", /^[A-Z0-9]{10}$/),
-        topic: required("APNS_TOPIC", /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/),
-        keyPath: resolve(required("APNS_KEY_PATH")),
+        environment: "FCM",
+        firebaseAppId: required("FIREBASE_APP_ID", /^1:\d+:ios:[a-f0-9]+$/),
+        topic: required("APP_BUNDLE_ID", /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/),
         appStoreID,
     };
 }
@@ -65,8 +59,8 @@ async function preferences(request) {
     return value;
 }
 
-export function createAPI(store, warningStream) {
-    const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000, maxHeaderSize: 8_192 },
+export function createAPI(registration, warningStream) {
+    const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000, maxHeaderSize: 16_384 },
         async (request, response) => {
             response.setHeader("Cache-Control", "no-store");
             try {
@@ -77,19 +71,31 @@ export function createAPI(store, warningStream) {
                     return;
                 }
 
+                if (request.url === "/v1/account") {
+                    if (request.method !== "DELETE") {
+                        response.setHeader("Allow", "DELETE");
+                        throw new RequestError(405);
+                    }
+                    await registration.verifyApp(request.headers);
+                    await registration.deleteAccount(request.headers);
+                    response.writeHead(204).end();
+                    return;
+                }
                 const token = request.url?.startsWith(devicePath) && request.url.slice(devicePath.length);
                 if (!token || !deviceTokenPattern.test(token)) throw new RequestError(404);
                 if (request.method !== "PUT") {
                     response.setHeader("Allow", "PUT");
                     throw new RequestError(405);
                 }
-                await store.setPreferences(token.toLowerCase(), await preferences(request));
+                await registration.verifyApp(request.headers);
+                await registration.register(request.headers, token, await preferences(request));
                 response.writeHead(204).end();
             } catch (error) {
                 let status = 500;
                 if (error instanceof RequestError) status = error.status;
                 else if (error instanceof StoreFullError) status = 503;
-                else console.error("Could not save device preferences:", error.message);
+                else if (error instanceof OwnershipConflictError) status = 409;
+                else console.error("Request failed:", error.code || error.name);
                 if (!request.complete) {
                     response.setHeader("Connection", "close");
                     request.resume();
@@ -102,12 +108,18 @@ export function createAPI(store, warningStream) {
 
 async function main() {
     const config = readConfig(process.env);
-    const apns = new APNs(config);
+    const apns = new FCM(config);
     const store = await DeviceStore.open(config.database, config.maxDevices);
-    const stream = startWarningStream(warningDelivery(apns, store));
+    const registration = await Registration.open(store, apns, config.firebaseAppId, config.deletionDatabase, config.maxDevices);
+    const deliverWarning = warningDelivery(apns, store);
+    const deliverObservation = observationDelivery(apns, store);
+    const stream = startWarningStream(frame => {
+        deliverWarning(frame);
+        deliverObservation(frame);
+    });
     const stopUpdates = startUpdateChecks(config, apns, store);
     const stopTsunami = startTsunamiChecks(apns, store);
-    const server = createAPI(store, stream);
+    const server = createAPI(registration, stream);
     let stopping = false;
 
     function stop() {

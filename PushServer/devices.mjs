@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export const deviceTokenPattern = /^(?:[a-f0-9]{2}){1,256}$/i;
+export const deviceTokenPattern = /^[A-Za-z0-9_-]{22}$/;
 const versionPattern = /^\d{1,9}(?:\.\d{1,9}){0,2}$/;
 const regionCodes = new Set(JSON.parse(readFileSync(new URL("../Resources/Web/assets/tsunami-regions.json", import.meta.url), "utf8"))
     .map(region => region.code));
@@ -29,6 +29,7 @@ export function newerVersion(candidate, current) {
 }
 
 export class StoreFullError extends Error {}
+export class OwnershipConflictError extends Error {}
 
 export class DeviceStore {
     #file;
@@ -52,11 +53,12 @@ export class DeviceStore {
         }
         if (!Array.isArray(rows) || rows.some(row => !validPreferences(row)
                 || typeof row.token !== "string" || !deviceTokenPattern.test(row.token)
+                || (row.ownerUid !== undefined && (typeof row.ownerUid !== "string" || !row.ownerUid))
                 || !Number.isSafeInteger(row.registeredAt)
                 || (row.offeredVersion !== undefined && !validVersion(row.offeredVersion)))) {
             throw new Error("Device data is invalid.");
         }
-        const devices = rows.map(row => ({ ...row, token: row.token.toLowerCase() }));
+        const devices = rows.map(row => ({ ...row, token: row.token }));
         return new DeviceStore(file, maxDevices, new Map(devices.map(row => [row.token, row])));
     }
 
@@ -64,19 +66,33 @@ export class DeviceStore {
 
     values() { return this.#rows.values(); }
 
-    setPreferences(token, { warnings, updates, appVersion, tsunamiRegion }) {
+    setPreferences(token, { warnings, updates, appVersion, tsunamiRegion }, ownerUid) {
         return this.#change(rows => {
-            if (!warnings && !updates) return rows.delete(token);
             const previous = rows.get(token);
+            if (previous?.ownerUid && previous.ownerUid !== ownerUid) throw new OwnershipConflictError();
+            if (!warnings && !updates && !ownerUid) return rows.delete(token);
             if (!previous && rows.size >= this.#maxDevices) throw new StoreFullError();
             // Refresh the registration time periodically so a delayed APNs response cannot remove a new registration.
-            if (previous && previous.warnings === warnings && previous.updates === updates
+            if (previous && previous.ownerUid === ownerUid && previous.warnings === warnings && previous.updates === updates
                     && previous.appVersion === appVersion && previous.tsunamiRegion === tsunamiRegion
                     && Date.now() - previous.registeredAt < 60_000) return false;
-            rows.set(token, { token, warnings, updates, appVersion, tsunamiRegion, registeredAt: Date.now(),
+            rows.set(token, { token, ownerUid, warnings, updates, appVersion, tsunamiRegion, registeredAt: Date.now(),
                 offeredVersion: previous?.offeredVersion,
                 tsunamiKey: previous?.tsunamiRegion === tsunamiRegion ? previous?.tsunamiKey : undefined });
             return true;
+        });
+    }
+
+    deleteAccountDevices(uid) {
+        return this.#change(rows => {
+            let changed = false;
+            for (const [token, device] of rows) {
+                if (device.ownerUid === uid) {
+                    rows.delete(token);
+                    changed = true;
+                }
+            }
+            return changed;
         });
     }
 
@@ -86,7 +102,7 @@ export class DeviceStore {
             let changed = false;
             for (const { device, expiredAt, offeredVersion, tsunamiKey } of receipts) {
                 const current = rows.get(device.token);
-                if (!current) continue;
+                if (!current || current.ownerUid !== device.ownerUid) continue;
                 if (expiredAt !== undefined && current.registeredAt <= expiredAt) {
                     rows.delete(device.token);
                     changed = true;
