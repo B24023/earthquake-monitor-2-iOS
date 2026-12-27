@@ -80,14 +80,17 @@ actor QuakeFeed {
     }
 
     func advisoryFollowup(_ revision: String) async throws -> Data? {
-        guard advisories.contains(where: { $0["followupRevision"] == revision }) else { return nil }
+        guard let entry = advisories.first(where: { $0["followupRevision"] == revision }) else { return nil }
         if let cached = detailsByRevision[revision] { return cached }
 
         let data = try await read(revision)
         guard let report = try JSONSerialization.jsonObject(with: data) as? JSONObject,
               let control = report["Control"] as? JSONObject, Self.text(control, "Status") == "通常",
               let head = report["Head"] as? JSONObject,
-              Self.text(head, "Title").hasPrefix(Self.nankaiFollowup), Self.text(head, "InfoType") != "取消",
+              Self.text(head, "InfoType") != "取消",
+              entry["kind"] == "hokkaido"
+                ? Self.text(head, "Title") == Self.hokkaidoAdvisory && Self.text(head, "ReportDateTime") == entry["reportedAt"]
+                : Self.text(head, "Title").hasPrefix(Self.nankaiFollowup),
               let headline = head["Headline"] as? JSONObject else { throw FeedError.unexpectedResponse }
 
         let result = try JSONSerialization.data(withJSONObject: ["headline": Self.text(headline, "Text")])
@@ -194,10 +197,19 @@ actor QuakeFeed {
 
         var results: [[String: String]] = []
         if let report = reports.first(where: { text($0, "ttl") == hokkaidoAdvisory }) {
-            results.append([
+            let issued = reports.first {
+                text($0, "ttl") == hokkaidoAdvisory && text($0, "ift") == "発表"
+                    && text($0, "eid") == text(report, "eid")
+            } ?? report
+            var advisory = [
                 "kind": "hokkaido", "title": hokkaidoAdvisory, "reportedAt": text(report, "rdt"),
-                "status": text(report, "ift") == "取消" ? "取消" : "発表あり",
-            ])
+                "issuedAt": text(issued, "rdt"), "status": text(report, "ift") == "取消" ? "取消" : "発表あり",
+            ]
+            let revision = text(report, "json")
+            if advisory["status"] != "取消", matches(revision, #"[0-9]{14}_[0-9]{14}_VYSE60_[0-9]+\.json"#) {
+                advisory["followupRevision"] = revision
+            }
+            results.append(advisory)
         }
         if let report = reports.first(where: { text($0, "ttl").hasPrefix(nankaiAdvisory) }) {
             let title = text(report, "ttl")

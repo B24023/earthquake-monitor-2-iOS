@@ -39,8 +39,9 @@ let catalogChecked = false;
 let catalogTimer;
 let catalogSuspended = false;
 let advisorySnapshot;
-let advisoryFollowup;
-let advisoryRequest;
+const advisoryHeadlines = new Map();
+const advisoryRequests = new Set();
+let advisoryTimer;
 let advisoryRenderKey;
 
 function intensityText(value) {
@@ -75,7 +76,28 @@ function nankaiCallEnded(advisory, headline) {
     return release.test(text) && ended.test(text);
 }
 
+// The call runs through the first full hour after 168 hours from the earthquake in JST.
+// The bulletin time can be on the next calendar day. Use the event in the JMA headline.
+function hokkaidoCallEnd(advisory, headline) {
+    const hour = 3600000;
+    const issued = Date.parse(advisory.issuedAt || advisory.reportedAt);
+    const text = (headline || "").normalize("NFKC").replace(/\s/g, "");
+    const parts = text.match(/^(?:本日|昨日)?\(?(?:(\d{1,2})月)?(\d{1,2})日\)?(\d{1,2})時(\d{1,2})分/);
+    if (parts && +parts[3] < 24 && +parts[4] < 60) {
+        for (let offset = 0; offset <= 2; offset++) {
+            const date = new Date(issued + 9 * hour - offset * dayMs);
+            if (date.getUTCDate() !== +parts[2] || (parts[1] && date.getUTCMonth() + 1 !== +parts[1])) continue;
+            date.setUTCHours(+parts[3], +parts[4], 0, 0);
+            const origin = date.getTime() - 9 * hour;
+            if (origin <= issued) return Math.ceil(origin / hour) * hour + 7 * dayMs;
+        }
+    }
+    // A missing bulletin must not shorten the call. Use the issue time as a conservative fallback.
+    return Math.ceil(issued / hour) * hour + 7 * dayMs;
+}
+
 function renderAdvisories() {
+    window.clearTimeout(advisoryTimer);
     const { advisories, stale, checkedAt } = advisorySnapshot;
     const now = Date.now();
     const cards = [];
@@ -85,14 +107,26 @@ function renderAdvisories() {
         if (!url || !Number.isFinite(issued)) continue;
         const age = now - issued;
         const closed = ["取消", "調査終了"].includes(advisory.status);
-        if (age >= (closed ? 1 : 30) * dayMs) continue;
-
-        const headline = advisoryFollowup?.revision === advisory.followupRevision ? advisoryFollowup?.headline : null;
-        const ended = nankaiCallEnded(advisory, headline);
-        const recent = age < (advisoryHighlightDays.get(advisory.status) ?? 1) * dayMs;
+        const headline = advisoryHeadlines.get(advisory.followupRevision);
+        const hokkaido = advisory.kind === "hokkaido";
+        let ended = false;
+        let followupAt = advisory.followupAt;
+        if (hokkaido) {
+            const end = closed ? issued : hokkaidoCallEnd(advisory, headline);
+            const expires = end + 12 * 60 * 60 * 1000;
+            if (now >= expires) continue;
+            const deadline = now < end ? end : expires;
+            advisoryTimer = window.setTimeout(renderAdvisories, Math.min(deadline - now, 2_147_483_647));
+            ended = !closed && now >= end;
+            followupAt = new Date(end).toISOString();
+        } else {
+            if (age >= (closed ? 1 : 30) * dayMs) continue;
+            ended = nankaiCallEnded(advisory, headline);
+        }
+        const recent = hokkaido ? !ended && !closed : age < (advisoryHighlightDays.get(advisory.status) ?? 1) * dayMs;
         const level = stale || closed || ended || !recent ? "neutral"
             : advisory.status === "巨大地震警戒" ? "warning" : "attention";
-        cards.push({ ...advisory, url, level, ended, recent });
+        cards.push({ ...advisory, url, level, ended, recent, followupAt });
     }
 
     const key = JSON.stringify([cards, stale ? checkedAt : null, stale]);
@@ -122,7 +156,8 @@ function renderAdvisories() {
         time.dateTime = advisory.reportedAt;
         time.textContent = `${formatTime(advisory.reportedAt, japaneseDateTime)} JST`;
         meta.append(advisory.recent ? "発表 " : "前回の発表 ", time);
-        if (advisory.ended) meta.append(`（${advisory.status}） · 続報 ${formatTime(advisory.followupAt)} JST`);
+        if (advisory.ended && advisory.kind === "hokkaido") meta.append(" · 終了 " + formatTime(advisory.followupAt, japaneseDateTime) + " JST");
+        else if (advisory.ended) meta.append(`（${advisory.status}） · 続報 ${formatTime(advisory.followupAt)} JST`);
         content.append(heading, meta);
 
         const link = document.createElement("a");
@@ -137,18 +172,24 @@ function renderAdvisories() {
 function updateAdvisories({ advisories = [], stale, checkedAt }) {
     advisorySnapshot = { advisories, stale, checkedAt };
     renderAdvisories();
-    const revision = advisories.find(advisory => advisory.followupRevision)?.followupRevision;
-    if (!revision || stale || advisoryRequest === revision || advisoryFollowup?.revision === revision) return;
-    advisoryRequest = revision;
-    json(`/api/advisory-followup/${encodeURIComponent(revision)}`).then(result => {
-        if (advisoryRequest !== revision) return;
-        advisoryFollowup = { revision, headline: result.headline };
+    const revisions = new Set(advisories.map(item => item.followupRevision).filter(Boolean));
+    for (const key of advisoryHeadlines.keys()) if (!revisions.has(key)) advisoryHeadlines.delete(key);
+    if (!stale) for (const revision of revisions) void loadAdvisoryHeadline(revision);
+}
+
+async function loadAdvisoryHeadline(revision) {
+    if (advisoryRequests.has(revision) || advisoryHeadlines.has(revision)) return;
+    advisoryRequests.add(revision);
+    try {
+        const result = await json(`/api/advisory-followup/${encodeURIComponent(revision)}`);
+        if (!advisorySnapshot.advisories.some(item => item.followupRevision === revision)) return;
+        advisoryHeadlines.set(revision, result.headline);
         renderAdvisories();
-    }).catch(() => {
+    } catch {
         // Keep the official bulletin and retry its follow-up on the next catalog refresh.
-    }).finally(() => {
-        if (advisoryRequest === revision) advisoryRequest = undefined;
-    });
+    } finally {
+        advisoryRequests.delete(revision);
+    }
 }
 
 const json = url => requestResource(url, "json");
@@ -492,6 +533,7 @@ json("/assets/land.json").then(data => {
 document.addEventListener("visibilitychange", restartCatalogPolling);
 window.addEventListener("quake-monitor-resume", () => {
     catalogSuspended = false;
+    if (advisorySnapshot) renderAdvisories();
     restartCatalogPolling();
 });
 window.addEventListener("quake-monitor-suspend", () => {
