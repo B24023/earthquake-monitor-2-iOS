@@ -20,6 +20,8 @@
             if (link === current) link.setAttribute("aria-current", "page");
             else link.removeAttribute("aria-current");
         }
+        // Reveal the selected tab even when a notification opens the tsunami page.
+        current.scrollIntoView({ block: "nearest", inline: "nearest" });
         if (focus) {
             window.scrollTo(0, 0);
             if (page !== "earthquake") find(page + "-title").focus({ preventScroll: true });

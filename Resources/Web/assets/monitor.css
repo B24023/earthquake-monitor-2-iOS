@@ -16,15 +16,19 @@ button:disabled { cursor: default; opacity: .5; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #13816e; outline-offset: 3px; }
 a { color: #105f54; text-underline-offset: .2em; }
 .monitor-nav {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
     gap: .45rem;
-    width: min(100%, 32rem);
+    width: 100%;
     margin: 0 0 1rem;
 }
 .monitor-nav a {
     display: grid;
     place-items: center;
+    flex: 1 0 auto;
+    white-space: nowrap;
     min-height: 2.75rem;
     padding: .42rem .5rem;
     border-radius: .5rem;
@@ -34,12 +38,9 @@ a { color: #105f54; text-underline-offset: .2em; }
     line-height: 1.35;
     text-align: center;
     text-decoration: none;
-    overflow-wrap: anywhere;
 }
 .monitor-nav a[aria-current="page"] { color: white; background: #116457; }
-@media (max-width: 34rem) {
-    .monitor-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+.monitor-nav a:focus-visible { outline-offset: -3px; }
 main:not([data-view="earthquake"]) #earthquake-advisories { display: none; }
 #earthquake-advisories { margin-bottom: 1.1rem; }
 #advisory-feed-status { color: #49636b; font-size: .82rem; margin-bottom: .45rem; }
