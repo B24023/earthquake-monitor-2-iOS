@@ -1,11 +1,18 @@
-#weather-page .weather-panel .observations-header a { font-size: .85rem; }
-#weather-page .weather-list { margin: 0; padding: 0; list-style: none; }
-#weather-page .weather-warning { padding: .85rem 1.05rem; }
-#weather-page .weather-warning + .weather-warning { border-top: 1px solid #e3ece7; }
-#weather-page .weather-warning header { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
-#weather-page .weather-warning p { margin-top: .35rem; overflow-wrap: anywhere; }
-#weather-page .weather-warning time, #weather-page .weather-office { color: #49636b; font-size: .82rem; }
-#weather-page .weather-badge[data-level="2"] { background: #14786d; }
-#weather-page .weather-badge[data-level="3"] { background: #8b610a; }
-#weather-page .weather-badge[data-level="4"] { background: #a52a53; }
-#weather-page .weather-badge[data-level="5"] { background: #5c327d; }
+:is(#weather-page, #hazard-page) .weather-panel .observations-header a { font-size: .85rem; }
+:is(#weather-page, #hazard-page) .weather-list { margin: 0; padding: 0; list-style: none; }
+:is(#weather-page, #hazard-page) .weather-warning { padding: .85rem 1.05rem; }
+:is(#weather-page, #hazard-page) .weather-warning + .weather-warning { border-top: 1px solid #e3ece7; }
+:is(#weather-page, #hazard-page) .weather-warning header { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; }
+:is(#weather-page, #hazard-page) .weather-warning p { margin-top: .35rem; overflow-wrap: anywhere; }
+:is(#weather-page, #hazard-page) .weather-warning time, :is(#weather-page, #hazard-page) .weather-office { color: #49636b; font-size: .82rem; }
+:is(#weather-page, #hazard-page) .weather-badge[data-level="2"] { background: #14786d; }
+:is(#weather-page, #hazard-page) .weather-badge[data-level="3"] { background: #8b610a; }
+:is(#weather-page, #hazard-page) .weather-badge[data-level="4"] { background: #a52a53; }
+:is(#weather-page, #hazard-page) .weather-badge[data-level="5"] { background: #5c327d; }
+
+#hazard-page .masthead { margin-bottom: .6rem; align-items: center; }
+#hazard-status { font-size: .86rem; color: #49636b; }
+#hazard-page .weather-badge { white-space: normal; overflow-wrap: anywhere; font-size: .86rem; }
+#hazard-page .weather-warning :is(strong, a) { overflow-wrap: anywhere; }
+#hazard-page .weather-warning time { font-variant-numeric: tabular-nums; }
+#hazard-page .weather-warning p { font-size: .9rem; line-height: 1.6; }

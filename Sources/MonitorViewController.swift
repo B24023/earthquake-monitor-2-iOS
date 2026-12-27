@@ -593,6 +593,7 @@ final class MonitorViewController: UIViewController {
         do {
 
             try await notifications.deleteAccount()
+            monitor.clearRegisteredRegions()
 
             showMessage(
                 """

@@ -59,6 +59,10 @@ test("requires app and account authentication, proves FID ownership, and retries
         assert.equal((await put({ ...alice, "X-Device-Proof": proof })).status, 204);
         assert.equal(store.get(fid).ownerUid, "alice");
         assert.equal(store.get(fid).tsunamiRegion, "210");
+        assert.equal((await put(alice, { ...prefs, tsunamiSubregions: ["201", "220"] })).status, 204);
+        assert.deepEqual(store.get(fid).tsunamiSubregions, ["201", "220"]);
+        assert.equal((await put(alice, { ...prefs, tsunamiSubregions: ["210"] })).status, 400);
+        assert.deepEqual(store.get(fid).tsunamiSubregions, ["201", "220"]);
         assert.equal((await put(bob)).status, 409);
         assert.equal((await put(alice, { warnings: false, updates: false })).status, 204);
         assert.equal(store.get(fid).ownerUid, "alice");

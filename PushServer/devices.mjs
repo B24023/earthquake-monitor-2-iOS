@@ -7,10 +7,19 @@ const versionPattern = /^\d{1,9}(?:\.\d{1,9}){0,2}$/;
 const regionCodes = new Set(JSON.parse(readFileSync(new URL("../Resources/Web/assets/tsunami-regions.json", import.meta.url), "utf8"))
     .map(region => region.code));
 
+export function forecastAreas(device) {
+    return device.tsunamiRegion ? [device.tsunamiRegion, ...(device.tsunamiSubregions ?? [])] : [];
+}
+
 export function validPreferences(value) {
-    return value && typeof value.warnings === "boolean" && typeof value.updates === "boolean"
-        && (value.appVersion === undefined || validVersion(value.appVersion))
-        && (value.tsunamiRegion === undefined || (value.warnings && regionCodes.has(value.tsunamiRegion)));
+    if (!value || typeof value.warnings !== "boolean" || typeof value.updates !== "boolean"
+            || (value.appVersion !== undefined && !validVersion(value.appVersion))) return false;
+    const additional = value.tsunamiSubregions;
+    if (additional !== undefined && (!Array.isArray(additional) || additional.length > 2)) return false;
+    if (value.tsunamiRegion === undefined) return !additional?.length;
+    if (!regionCodes.has(value.tsunamiRegion)) return false;
+    const areas = forecastAreas(value);
+    return value.warnings && areas.length === new Set(areas).size && areas.every(code => regionCodes.has(code));
 }
 
 export function validVersion(value) {
@@ -66,7 +75,9 @@ export class DeviceStore {
 
     values() { return this.#rows.values(); }
 
-    setPreferences(token, { warnings, updates, appVersion, tsunamiRegion }, ownerUid) {
+    setPreferences(token, preferences, ownerUid) {
+        const { warnings, updates, appVersion, tsunamiRegion, tsunamiSubregions } = preferences;
+        const regions = forecastAreas(preferences);
         return this.#change(rows => {
             const previous = rows.get(token);
             if (previous?.ownerUid && previous.ownerUid !== ownerUid) throw new OwnershipConflictError();
@@ -74,11 +85,12 @@ export class DeviceStore {
             if (!previous && rows.size >= this.#maxDevices) throw new StoreFullError();
             // Refresh the registration time periodically so a delayed APNs response cannot remove a new registration.
             if (previous && previous.ownerUid === ownerUid && previous.warnings === warnings && previous.updates === updates
-                    && previous.appVersion === appVersion && previous.tsunamiRegion === tsunamiRegion
+                    && previous.appVersion === appVersion && forecastAreas(previous).join() === regions.join()
                     && Date.now() - previous.registeredAt < 60_000) return false;
-            rows.set(token, { token, ownerUid, warnings, updates, appVersion, tsunamiRegion, registeredAt: Date.now(),
-                offeredVersion: previous?.offeredVersion,
-                tsunamiKey: previous?.tsunamiRegion === tsunamiRegion ? previous?.tsunamiKey : undefined });
+            const retainedKeys = previous?.tsunamiKey?.split("|").filter(key => regions.includes(key.split(":")[0]));
+            rows.set(token, { token, ownerUid, warnings, updates, appVersion, tsunamiRegion, tsunamiSubregions,
+                registeredAt: Date.now(), offeredVersion: previous?.offeredVersion,
+                tsunamiKey: retainedKeys?.join("|") || undefined });
             return true;
         });
     }
@@ -109,7 +121,7 @@ export class DeviceStore {
                 } else if (offeredVersion && current.updates && newerVersion(offeredVersion, current.offeredVersion)) {
                     rows.set(current.token, { ...current, offeredVersion });
                     changed = true;
-                } else if (tsunamiKey !== undefined && current.warnings && current.tsunamiRegion === device.tsunamiRegion
+                } else if (tsunamiKey !== undefined && current.warnings && forecastAreas(current).join() === forecastAreas(device).join()
                         && current.tsunamiKey === device.tsunamiKey && current.tsunamiKey !== tsunamiKey) {
                     rows.set(current.token, { ...current, tsunamiKey: tsunamiKey ?? undefined });
                     changed = true;

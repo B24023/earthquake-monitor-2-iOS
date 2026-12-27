@@ -21,7 +21,8 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         let handler = MonitorSchemeHandler(feed: feed, notifications: notifications)
         configuration.setURLSchemeHandler(handler, forURLScheme: MonitorSchemeHandler.scheme)
-        configuration.userContentController.add(handler, name: "tsunamiRegion")
+        configuration.userContentController.addScriptMessageHandler(handler, contentWorld: .page, name: "tsunamiRegion")
+        configuration.userContentController.addScriptMessageHandler(handler, contentWorld: .page, name: "monitorTabs")
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init(frame: .zero)
 
@@ -76,6 +77,10 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
         webView.evaluateJavaScript("window.dispatchEvent(new Event('\(event)'));", completionHandler: nil)
     }
 
+    func clearRegisteredRegions() {
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('quake-regions-cleared'));", completionHandler: nil)
+    }
+
     func showTsunami() {
         guard webView.url != nil, !webView.isLoading, !needsReload else {
             openTsunamiOnLoad = true
@@ -120,7 +125,7 @@ final class MonitorWebView: UIView, WKNavigationDelegate {
 }
 
 @MainActor
-private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
+private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply {
     static let scheme = "earthquake-monitor"
     static let home = URL(string: "earthquake-monitor://monitor/")!
 
@@ -128,6 +133,8 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScript
         "/": (file: "index", ext: "html", mime: "text/html"),
         "/assets/monitor.css": (file: "monitor", ext: "css", mime: "text/css"),
         "/assets/weather.css": (file: "weather", ext: "css", mime: "text/css"),
+        "/assets/tabs.js": (file: "tabs", ext: "js", mime: "text/javascript"),
+        "/assets/hazard-reports.js": (file: "hazard-reports", ext: "js", mime: "text/javascript"),
         "/assets/weather.js": (file: "weather", ext: "js", mime: "text/javascript"),
         "/assets/monitor.js": (file: "monitor", ext: "js", mime: "text/javascript"),
         "/assets/realtime.js": (file: "realtime", ext: "js", mime: "text/javascript"),
@@ -153,11 +160,38 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScript
         self.notifications = notifications
     }
 
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "tsunamiRegion", message.frameInfo.isMainFrame,
-              let url = message.frameInfo.request.url, Self.isAppURL(url), url.path == "/",
-              let code = message.body as? String else { return }
-        notifications.setTsunamiRegion(code)
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
+        guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+              Self.isAppURL(url), url.path == "/" else {
+            replyHandler(nil, "Invalid page")
+            return
+        }
+        switch message.name {
+        case "tsunamiRegion":
+            guard let codes = message.body as? [String], notifications.setTsunamiRegions(codes) else {
+                replyHandler(nil, "Could not save forecast areas")
+                return
+            }
+            replyHandler(notifications.tsunamiRegions, nil)
+        case "monitorTabs":
+            let defaults = UserDefaults.standard
+            let key = "visible_optional_tabs"
+            let supported: Set<String> = ["weather", "landslide", "snow", "volcano", "wave"]
+            if let tabs = message.body as? [String] {
+                guard tabs.count == Set(tabs).count, Set(tabs).isSubset(of: supported) else {
+                    replyHandler(nil, "Invalid tabs")
+                    return
+                }
+                defaults.set(tabs, forKey: key)
+            }
+            replyHandler(defaults.stringArray(forKey: key) ?? ["weather"], nil)
+        default:
+            replyHandler(nil, "Unknown setting")
+        }
     }
 
     static func isAppURL(_ url: URL) -> Bool {
@@ -195,6 +229,26 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScript
         case let path where path.hasPrefix("/api/advisory-followup/"):
             let revision = String(path.dropFirst("/api/advisory-followup/".count))
             request(urlSchemeTask, failureStatus: 502) { [feed] in try await feed.advisoryFollowup(revision) }
+        case "/api/hazards/warnings", "/api/hazards/areas", "/api/hazards/volcano":
+            let files = [
+                "/api/hazards/warnings": "warning/data/r8/map.json",
+                "/api/hazards/areas": "common/const/area.json",
+                "/api/hazards/volcano": "volcano/data/warning.json",
+            ]
+            guard url.query == nil, let file = files[url.path],
+                  let endpoint = URL(string: "https://www.jma.go.jp/bosai/" + file) else {
+                send(urlSchemeTask, status: 400)
+                return
+            }
+            request(urlSchemeTask, failureStatus: 502) {
+                var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData)
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                let (data, response) = try await Self.publicFeedSession.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 12 * 1024 * 1024 else {
+                    throw URLError(.badServerResponse)
+                }
+                return data
+            }
         case "/api/weather":
             guard url.query == nil else {
                 send(urlSchemeTask, status: 400)
@@ -203,7 +257,7 @@ private final class MonitorSchemeHandler: NSObject, WKURLSchemeHandler, WKScript
             let endpoint = URL(string: "https://217.142.233.105/api/weather")!
             request(urlSchemeTask, failureStatus: 502) { try await Self.readPublicFile(endpoint) }
         case "/api/tsunami-region":
-            let data = try? JSONEncoder().encode(notifications.tsunamiRegion ?? "")
+            let data = try? JSONEncoder().encode(notifications.tsunamiRegions)
             send(urlSchemeTask, status: data == nil ? 500 : 200, data: data)
         case let path where path.hasPrefix("/api/earthquake-news/"):
             let file = String(path.dropFirst("/api/earthquake-news/".count))

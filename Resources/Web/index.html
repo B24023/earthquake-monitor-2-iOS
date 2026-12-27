@@ -7,13 +7,15 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src earthquake-monitor:; style-src earthquake-monitor: 'unsafe-inline'; connect-src earthquake-monitor: wss://api.p2pquake.net; img-src data:; base-uri 'none'">
     <title>地震観測モニタ</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="/assets/monitor.css?v=0.6.0">
+    <link rel="stylesheet" href="/assets/monitor.css?v=0.7.1">
     <link rel="stylesheet" href="/assets/weather.css">
     <script src="/assets/monitor.js?v=0.5.0" defer></script>
     <script src="/assets/realtime.js?v=0.6.0" defer></script>
     <script src="/assets/tsunami-bulletins.js" defer></script>
+    <script src="/assets/tabs.js" defer></script>
     <script src="/assets/tsunami.js?v=0.6.0" defer></script>
     <script src="/assets/earthquake-news.js?v=0.6.0" defer></script>
+    <script src="/assets/hazard-reports.js" defer></script>
     <script src="/assets/weather.js" defer></script>
 </head>
 <body>
@@ -28,6 +30,10 @@
             <a id="earthquake-news-nav" href="#earthquake-news">地震ニュース</a>
             <a id="tsunami-nav" href="#tsunami">津波警報</a>
             <a id="weather-nav" href="#weather">気象・水害</a>
+            <a id="landslide-nav" href="#landslide" data-hazard hidden>土砂災害</a>
+            <a id="snow-nav" href="#snow" data-hazard hidden>大雪</a>
+            <a id="volcano-nav" href="#volcano" data-hazard hidden>火山</a>
+            <a id="wave-nav" href="#wave" data-hazard hidden>高波</a>
         </nav>
         <div id="earthquake-page">
             <header class="masthead">
@@ -107,7 +113,6 @@
                 <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map">気象庁「地震情報」</a>をもとに地図・一覧を作成
                     <span class="divider" aria-hidden="true">·</span>
                     背景地図 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a></p>
-                <p style="font-size: .7rem">v1.2.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
             </footer>
         </div>
 
@@ -142,6 +147,9 @@
                 <h1 id="tsunami-title" tabindex="-1">津波警報・注意報</h1>
                 <button type="button" class="tsunami-refresh" id="tsunami-refresh">更新</button>
             </header>
+            <button type="button" class="region-summary" data-region-settings>
+                <span>登録地域</span><span id="tsunami-registered">確認中</span><span>変更</span>
+            </button>
             <section class="tsunami-status" id="tsunami-status">
                 <h2 id="tsunami-state" aria-live="polite">気象庁の発表を確認中</h2>
                 <p id="tsunami-headline" hidden></p>
@@ -151,7 +159,6 @@
             <div id="tsunami-regions"></div>
             <footer>
                 <p>出典 <a href="https://www.jma.go.jp/bosai/map.html#contents=tsunami">気象庁の津波情報・地図</a> · 時刻は日本時間です。</p>
-                <p style="font-size: .7rem">v1.2.0 <span class="divider">·</span> <a href="/settings/notifications">通知設定</a> <span class="divider">·</span> <button type="button" class="region-link" data-region-settings>地域登録</button></p>
             </footer>
         </section>
         <section id="weather-page" aria-labelledby="weather-title" hidden>
@@ -188,20 +195,58 @@
                 <p><a href="#earthquake">地震観測へ戻る</a></p>
             </footer>
         </section>
+        <section id="hazard-page" aria-labelledby="hazard-title" hidden>
+            <header class="masthead">
+                <h1 id="hazard-title" tabindex="-1"></h1>
+                <button type="button" class="tsunami-refresh" id="hazard-refresh">更新</button>
+            </header>
+            <p id="hazard-status" role="status"></p>
+            <section class="observations weather-panel" aria-labelledby="hazard-heading">
+                <div class="observations-header">
+                    <h2 id="hazard-heading"></h2>
+                    <a id="hazard-source" href="https://www.jma.go.jp/bosai/warning/">気象庁で確認</a>
+                </div>
+                <p class="empty" id="hazard-empty">発表情報を取得中</p>
+                <ul class="weather-list" id="hazard-alerts" hidden></ul>
+            </section>
+            <footer><p>出典　気象庁の公開情報をもとに作成。時刻は日本時間です。</p></footer>
+        </section>
+        <div class="monitor-settings">
+            <span>v1.3.0</span>
+            <a href="/settings/notifications">通知設定</a>
+            <button type="button" class="region-link" data-region-settings>地域登録</button>
+            <button type="button" class="region-link" id="tab-settings" aria-haspopup="dialog">設定</button>
+        </div>
         <noscript>地震情報の表示には JavaScript が必要です。</noscript>
     </main>
 
+    <dialog id="tab-dialog" aria-labelledby="tab-dialog-title">
+        <form id="tab-form">
+            <div class="settings-heading">
+                <h2 id="tab-dialog-title">表示するタブ</h2>
+                <button type="button" id="tab-cancel" class="region-link">キャンセル</button>
+            </div>
+            <p class="settings-note">常に表示　地震観測・地震ニュース・津波警報</p>
+            <div id="tab-options"></div>
+            <p class="settings-error" role="alert" id="tab-error" hidden></p>
+            <button id="tab-save" class="settings-save" type="submit">保存</button>
+        </form>
+    </dialog>
     <dialog id="tsunami-region-dialog" aria-labelledby="tsunami-region-title">
-        <h2 id="tsunami-region-title">地域登録</h2>
-        <p id="tsunami-region-current"></p>
-        <label>市町村・沿岸名を検索 <input type="search" id="tsunami-region-search" autocomplete="off"></label>
-        <label>津波予報区 <select id="tsunami-region-choice" size="5"></select></label>
-        <p><a href="https://www.jma.go.jp/jma/kishou/know/jishin/joho/tsunami-yohoku.html">気象庁の市町村・津波予報区対応表</a></p>
-        <div class="region-actions">
-            <button type="button" id="tsunami-region-save">登録</button>
-            <button type="button" id="tsunami-region-remove">登録解除</button>
-            <form method="dialog"><button type="submit">閉じる</button></form>
+        <div class="settings-heading">
+            <h2 id="tsunami-region-title">地域登録</h2>
+            <form method="dialog"><button type="submit" class="region-link">閉じる</button></form>
         </div>
+        <p class="settings-note">津波警報・注意報の対象地域を登録します。<br>メイン1件・サブ2件の計3件まで選べます。</p>
+        <ol id="tsunami-region-current"></ol>
+        <p class="settings-error" role="alert" id="region-error" hidden></p>
+        <div id="region-picker">
+            <label for="tsunami-region-search" id="region-prompt">地域を追加</label>
+            <input type="search" id="tsunami-region-search" autocomplete="off" placeholder="市町村・沿岸名で検索">
+            <div id="tsunami-region-choice" role="group" aria-label="津波予報区"></div>
+            <button type="button" id="region-cancel" class="region-link" hidden>変更をキャンセル</button>
+        </div>
+        <p><a href="https://www.jma.go.jp/jma/kishou/know/jishin/joho/tsunami-yohoku.html">気象庁の市町村・津波予報区対応表</a></p>
         <div class="region-actions">
             <label>表示テスト <select id="tsunami-demo-level">
                 <option value="major">大津波警報</option>

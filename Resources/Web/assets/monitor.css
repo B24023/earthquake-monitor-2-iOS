@@ -16,13 +16,30 @@ button:disabled { cursor: default; opacity: .5; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #13816e; outline-offset: 3px; }
 a { color: #105f54; text-underline-offset: .2em; }
 .monitor-nav {
-    display: flex; flex-wrap: wrap; gap: .25rem; width: fit-content; max-width: 100%;
-    margin: 0 0 1rem; padding: .22rem; background: #e2ebe8; border-radius: .72rem;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .45rem;
+    width: min(100%, 32rem);
+    margin: 0 0 1rem;
 }
 .monitor-nav a {
-    padding: .4rem .8rem; border-radius: .5rem; font-size: .87rem; font-weight: 750; text-decoration: none;
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    padding: .42rem .5rem;
+    border-radius: .5rem;
+    background: #e2ebe8;
+    font-size: .87rem;
+    font-weight: 750;
+    line-height: 1.35;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
 }
 .monitor-nav a[aria-current="page"] { color: white; background: #116457; }
+@media (max-width: 34rem) {
+    .monitor-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 main:not([data-view="earthquake"]) #earthquake-advisories { display: none; }
 #earthquake-advisories { margin-bottom: 1.1rem; }
 #advisory-feed-status { color: #49636b; font-size: .82rem; margin-bottom: .45rem; }
@@ -186,10 +203,6 @@ footer { margin-top: 1rem; font-size: .78rem; line-height: 1.6; }
     background: #eff7f3;
 }
 
-@media (max-width: 440px) {
-    .monitor-nav a { padding-inline: .4rem; }
-}
-
 @media (max-width: 760px) {
     main { width: calc(100% - 1.35rem); padding: 1.15rem 0; }
     .workspace { grid-template-columns: minmax(0, 1fr); }
@@ -225,13 +238,66 @@ footer { margin-top: 1rem; font-size: .78rem; line-height: 1.6; }
 .news-more { margin-top: .9rem; }
 .region-link { border: 0; padding: 0; background: none; color: #105f54; text-decoration: underline; }
 #tsunami-banner { width: 100%; margin-bottom: .75rem; padding: .85rem; border: 0; border-radius: .7rem; background: var(--tsunami-color); color: #fff; font-weight: 750; }
-#tsunami-region-dialog, #tsunami-alert { border: 0; border-radius: .9rem; color: #182f37; max-width: min(95vw, 34rem); padding: 1rem; }
-#tsunami-region-dialog::backdrop, #tsunami-alert::backdrop { background: #102b38b3; }
+#tab-dialog, #tsunami-region-dialog, #tsunami-alert { border: 0; border-radius: .9rem; color: #182f37; max-width: min(95vw, 34rem); padding: 1rem; }
+#tab-dialog::backdrop, #tsunami-region-dialog::backdrop, #tsunami-alert::backdrop { background: #102b38b3; }
 #tsunami-region-dialog p, #tsunami-region-dialog label { display: block; margin-top: .6rem; }
-#tsunami-region-search, #tsunami-region-choice { display: block; width: 100%; margin-top: .25rem; font: inherit; }
+
 .region-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin-top: .85rem; }
 .region-actions button, .region-actions a { padding: .5rem .7rem; border: 1px solid currentColor; border-radius: .45rem; background: #fff; color: #105f54; }
 #tsunami-alert { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; background: var(--tsunami-color); color: #fff; }
 .tsunami-alert-content { max-width: 35rem; margin: 8vh auto 1rem; }
 .tsunami-alert-content h2 { margin: .35rem 0 1rem; font-size: clamp(2.5rem, 12vw, 4rem); }
 .tsunami-alert-content p { margin-bottom: .65rem; font-size: 1.1rem; line-height: 1.65; }
+
+.monitor-settings {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .9rem;
+    margin-top: .55rem; color: #49636b; font-size: .8rem;
+}
+.monitor-settings > :is(a, button) { display: inline-grid; place-items: center; min-height: 2.75rem; }
+#tab-dialog, #tsunami-region-dialog { width: min(94vw, 30rem); max-height: 90dvh; overflow-y: auto; }
+.settings-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.settings-heading h2 { font-size: 1.25rem; }
+.settings-heading button, #region-cancel { min-height: 2.75rem; font-size: .88rem; }
+.settings-note { font-size: .86rem; color: #49636b; margin: .45rem 0 .75rem; }
+.settings-error { color: #993925; font-size: .9rem; margin-block: .6rem; }
+#tab-options label {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .75rem .15rem; border-top: 1px solid #d8e2df; font-weight: 650;
+}
+#tab-options input { width: 1.3rem; height: 1.3rem; accent-color: #116457; }
+.settings-save {
+    width: 100%; min-height: 2.8rem; margin-top: .7rem; border: none;
+    border-radius: .55rem; color: white; background: #116457; font-weight: 700;
+}
+.region-summary {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+    gap: .65rem; text-align: left; background: #fff; border: 1px solid #d8e2df;
+    padding: .75rem 1rem; border-radius: .9rem; margin-bottom: .8rem; width: 100%;
+    color: #49636b; font-size: .85rem;
+}
+.region-summary span:last-child { color: #105f54; text-decoration: underline; }
+#tsunami-registered { white-space: pre-line; color: #182f37; font-weight: 650; line-height: 1.7; }
+#tsunami-region-current { padding: 0; margin: .7rem 0; list-style: none; }
+#tsunami-region-current li {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem;
+    border-top: 1px solid #d8e2df; padding: .35rem 0;
+}
+#tsunami-region-current strong { display: grid; flex: 1 1 8rem; font-size: .95rem; }
+#tsunami-region-current small { color: #49636b; font-size: .74rem; }
+#tsunami-region-current button { font-size: .82rem; min-height: 2.75rem; }
+#tsunami-region-current .remove-region { color: #993925; }
+#region-prompt { font-size: .9rem; font-weight: 700; }
+#tsunami-region-search {
+    width: 100%; min-height: 2.75rem; margin: .3rem 0; padding: .45rem .6rem;
+    border: 1px solid #b8cbc5; border-radius: .45rem; font-size: 1rem;
+}
+#tsunami-region-choice { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
+#tsunami-region-choice button {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+    color: #105f54; background: white; width: 100%; min-height: 2.8rem; text-align: left;
+    padding: .5rem .25rem; border: 0; border-bottom: 1px solid #e3ece7; font-size: .92rem;
+}
+#tsunami-region-choice small { flex: none; }
+#tsunami-region-dialog > p a { font-size: .8rem; }
+#tsunami-alert-region, #tsunami-alert-details { white-space: pre-line; }
+#tsunami-alert { overflow-y: auto; }

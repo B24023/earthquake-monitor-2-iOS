@@ -115,7 +115,13 @@ const TsunamiBulletins = (() => {
         return strongest;
     }
 
-    return { labels, refresh, forRegion };
+    function forRegions(snapshot, codes) {
+        const priorities = ["major", "warning", "advisory"];
+        return codes.map(code => forRegion(snapshot, code)).filter(Boolean)
+            .sort((a, b) => priorities.indexOf(a.level) - priorities.indexOf(b.level));
+    }
+
+    return { labels, refresh, forRegion, forRegions };
 })();
 
 if (typeof module !== "undefined") module.exports = TsunamiBulletins;

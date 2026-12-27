@@ -1,4 +1,4 @@
-import { newerVersion, validVersion } from "./devices.mjs";
+import { forecastAreas, newerVersion, validVersion } from "./devices.mjs";
 import { observationNotification, parseObservation, parseWarning, warningNotification } from "./warning.mjs";
 import TsunamiBulletins from "../Resources/Web/assets/tsunami-bulletins.js";
 
@@ -286,24 +286,34 @@ export function startUpdateChecks(config, apns, store) {
 
 export async function sendTsunamiAlerts(snapshot, apns, store) {
     const devices = [...store.values()].filter(device => device.warnings && device.tsunamiRegion);
-    const cleared = devices.filter(device => device.tsunamiKey && !TsunamiBulletins.forRegion(snapshot, device.tsunamiRegion));
-    await store.applyReceipts(cleared.map(device => ({ device, tsunamiKey: null })));
+    const cleared = [];
     await deliver(devices, apns, store, device => {
         const current = store.get(device.token);
-        if (!current?.warnings || current.tsunamiRegion !== device.tsunamiRegion) return null;
-        const alert = TsunamiBulletins.forRegion(snapshot, current.tsunamiRegion);
-        if (!alert || current.tsunamiKey === alert.key) return null;
+        if (!current?.warnings || current.ownerUid !== device.ownerUid
+                || forecastAreas(current).join() !== forecastAreas(device).join()) return null;
+        const alerts = TsunamiBulletins.forRegions(snapshot, forecastAreas(current));
+        const keys = alerts.map(item => item.key).sort();
+        const tsunamiKey = keys.join("|") || null;
+        const previous = new Set(current.tsunamiKey?.split("|"));
+        if (keys.every(key => previous.has(key))) {
+            if (previous.size > keys.length) cleared.push({ device: current, tsunamiKey });
+            return null;
+        }
+        const alert = alerts[0];
+        const body = alerts.length === 1 ? alert.name
+            : alerts.map(item => item.name + "（" + TsunamiBulletins.labels.get(item.level) + "）").join("、");
         const action = alert.level === "advisory" ? "海から離れて！" : "すぐに避難！";
         return {
             payload: {
-                aps: { alert: { title: `${TsunamiBulletins.labels.get(alert.level)} · ${action}`, body: alert.name },
+                aps: { alert: { title: `${TsunamiBulletins.labels.get(alert.level)} · ${action}`, body },
                     sound: "default", category: "earthquake-warning" },
                 kind: "tsunami",
             },
             expiration: Math.floor(Date.now() / 1_000) + 60,
-            collapseId: "registered-tsunami", priority: "10", tsunamiKey: alert.key,
+            collapseId: "registered-tsunami", priority: "10", tsunamiKey,
         };
     }, 16);
+    await store.applyReceipts(cleared);
 }
 
 export function startTsunamiChecks(apns, store) {

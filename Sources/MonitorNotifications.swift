@@ -25,6 +25,7 @@ final class MonitorNotifications {
         let updates: Bool
         let appVersion: String?
         let tsunamiRegion: String?
+        let tsunamiSubregions: [String]?
     }
 
     // MARK: - 基本設定
@@ -186,11 +187,22 @@ final class MonitorNotifications {
         )
     }
 
-    var tsunamiRegion: String? {
+    private static let forecastCodes: Set<String> = {
+        struct Area: Decodable { let code: String }
+        guard let url = Bundle.main.url(forResource: "tsunami-regions", withExtension: "json", subdirectory: "Web/assets"),
+              let data = try? Data(contentsOf: url),
+              let areas = try? JSONDecoder().decode([Area].self, from: data) else { return [] }
+        return Set(areas.map(\.code))
+    }()
 
-        defaults.string(
-            forKey: "tsunami_forecast_area"
-        )
+    var tsunamiRegions: [String] {
+        if let codes = defaults.stringArray(forKey: "tsunami_forecast_areas") {
+            return codes.filter(Self.forecastCodes.contains)
+        }
+        if let previous = defaults.string(forKey: "tsunami_forecast_area"), Self.forecastCodes.contains(previous) {
+            return [previous]
+        }
+        return []
     }
 
     // MARK: - 通知状態の表示
@@ -339,50 +351,20 @@ final class MonitorNotifications {
 
     // MARK: - 津波予報区設定
 
-    func setTsunamiRegion(_ code: String) {
+    func setTsunamiRegions(_ codes: [String]) -> Bool {
+        guard !deletingAccount, !isAccountDeletionPending, !recoveringRegistration,
+              codes.count <= 3, Set(codes).count == codes.count,
+              codes.allSatisfy(Self.forecastCodes.contains) else { return false }
+        guard codes != tsunamiRegions else { return true }
 
-        guard !deletingAccount,
-              !isAccountDeletionPending,
-              !recoveringRegistration else {
-
-            return
-        }
-
-        guard code.isEmpty ||
-                (
-                    code.utf8.count == 3 &&
-                    code.utf8.allSatisfy {
-                        (48...57).contains($0)
-                    }
-                )
-        else {
-
-            return
-        }
-
-        let region: String? =
-            code.isEmpty ? nil : code
-
-        guard tsunamiRegion != region else {
-
-            return
-        }
-
-        defaults.set(
-            region,
-            forKey: "tsunami_forecast_area"
-        )
-
-        print("[通知] 津波予報区を変更")
-
+        defaults.set(codes, forKey: "tsunami_forecast_areas")
+        defaults.removeObject(forKey: "tsunami_forecast_area")
         if warningsEnabled {
-
             needsSync = true
-
             resetRetry()
-
             synchronize()
         }
+        return true
     }
 
     // MARK: - アプリ更新通知設定
@@ -700,6 +682,8 @@ final class MonitorNotifications {
 
         let permitted = permission == true
 
+        let regions = permitted && warningsEnabled ? tsunamiRegions : []
+
         return Subscription(
 
             warnings:
@@ -713,10 +697,8 @@ final class MonitorNotifications {
             appVersion:
                 appVersion,
 
-            tsunamiRegion:
-                permitted && warningsEnabled
-                ? tsunamiRegion
-                : nil
+            tsunamiRegion: regions.first,
+            tsunamiSubregions: regions.count > 1 ? Array(regions.dropFirst()) : nil
         )
     }
 
@@ -1053,9 +1035,8 @@ final class MonitorNotifications {
             forKey: "background_update_notices"
         )
 
-        defaults.removeObject(
-            forKey: "tsunami_forecast_area"
-        )
+        defaults.removeObject(forKey: "tsunami_forecast_area")
+        defaults.removeObject(forKey: "tsunami_forecast_areas")
 
         defaults.removeObject(
             forKey: "notification_subscription_changed"
